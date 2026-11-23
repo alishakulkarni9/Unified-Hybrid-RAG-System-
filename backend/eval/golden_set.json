@@ -171,43 +171,51 @@
   "id": "H01",
   "q": "Is student HU2023-0142 eligible for the Merit Excellence Scholarship?",
   "route": "hybrid",
-  "doc": "scholarship-policy-2026"
+  "doc": "scholarship-policy-2026",
+  "verdict": "no"
  },
  {
   "id": "H02",
   "q": "Does HU2025-0310 qualify for the Halvorsen Access Grant?",
   "route": "hybrid",
-  "doc": "scholarship-policy-2026"
+  "doc": "scholarship-policy-2026",
+  "verdict": "yes"
  },
  {
   "id": "H03",
   "q": "If student HU2025-0310 withdraws in week 2, how much of this term's tuition is refunded?",
   "route": "hybrid",
-  "doc": "fee-refund-policy-2026"
+  "doc": "fee-refund-policy-2026",
+  "expect": "3,675",
+  "llm_only": true
  },
  {
   "id": "H04",
   "q": "Is HU2025-0088 eligible for a Graduate Research Assistantship?",
   "route": "hybrid",
-  "doc": "scholarship-policy-2026"
+  "doc": "scholarship-policy-2026",
+  "verdict": "yes"
  },
  {
   "id": "H05",
   "q": "Can HU2024-0057 take more than 24 credits given their CGPA?",
   "route": "hybrid",
-  "doc": "student-handbook-2026"
+  "doc": "student-handbook-2026",
+  "verdict": "yes"
  },
  {
   "id": "H06",
   "q": "Explain the late fee on HU2023-0142's account with reference to the fee policy",
   "route": "hybrid",
-  "doc": "fee-refund-policy-2026"
+  "doc": "fee-refund-policy-2026",
+  "expect": "75"
  },
  {
   "id": "H07",
   "q": "Who wrote the federated learning paper and which courses do they teach?",
   "route": "unstructured",
-  "doc": "research-federated-learning"
+  "doc": "research-federated-learning",
+  "expect": "DS510"
  },
  {
   "id": "O01",

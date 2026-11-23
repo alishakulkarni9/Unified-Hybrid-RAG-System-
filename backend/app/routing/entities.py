@@ -7,8 +7,9 @@ from dataclasses import dataclass, field
 from data_gen import university as U
 
 STUDENT_RE = re.compile(r"\bHU\d{4}-\d{4}\b", re.I)
-COURSE_RE = re.compile(r"\b(" + "|".join(sorted({c[0][:2] for c in U.COURSES})) + r")\s?(\d{3})\b", re.I)
-VALID_COURSES = {c[0] for c in U.COURSES}
+ALL_COURSES = list(U.COURSES) + list(U.PROJECT_COURSES)
+COURSE_RE = re.compile(r"\b(" + "|".join(sorted({c[0][:2] for c in ALL_COURSES})) + r")\s?(\d{3})\b", re.I)
+VALID_COURSES = {c[0] for c in ALL_COURSES}
 
 DEPT_ALIASES = {
     "CSE": ["computer science", "cse", "computing", "data science"],

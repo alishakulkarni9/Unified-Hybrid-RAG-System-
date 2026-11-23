@@ -10,6 +10,7 @@ import json
 import operator
 import re
 import time
+from datetime import date
 from typing import Annotated, Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -21,7 +22,7 @@ from ..llm.provider import LLM, get_llm
 from ..retrieval.hybrid import Hit, hybrid_search, keyword_query
 from ..routing.entities import Entities, extract
 from ..routing.router import get_router
-from ..structured.service import SqlEvidence, retrieve_structured
+from ..structured.service import SqlEvidence, resolve_students, retrieve_structured
 from .grounding import check_grounding
 from .prompts import ANSWER_SYSTEM, GRADE_SYSTEM, HYDE_SYSTEM
 
@@ -45,6 +46,7 @@ class State(TypedDict, total=False):
     verification: dict
     regenerated: bool
     abstain_reason: str
+    missing_students: list[str]
     trace: Annotated[list, operator.add]
 
 
@@ -65,6 +67,11 @@ def make_nodes(llm: LLM):
     def structured(s: State) -> dict:
         t0 = time.perf_counter()
         tr: list = []
+        # entity resolution: every student ID in the question must exist before any record is used
+        found, missing = resolve_students(s["ents"].student_ids)
+        tr.append({"step": "entity_resolution", "student_ids": s["ents"].student_ids, "found": found, "missing": missing})
+        if missing:
+            return {"sql": [], "missing_students": missing, "trace": tr}
         ev = retrieve_structured(s["question"], s["ents"], llm, tr)
         return {"sql": ev, "trace": tr + _t("structured_retrieval", t0, results=[
             {"id": e.id, "source": e.source, "intent": e.intent, "rows": e.row_count} for e in ev])}
@@ -102,13 +109,22 @@ def make_nodes(llm: LLM):
         then decide generate / retry(strategy) / abstain."""
         t0 = time.perf_counter()
         r = s["route"]["route"]
+        if s.get("missing_students"):  # never answer about a student who does not exist
+            ids = ", ".join(s["missing_students"])
+            return {"decision": "abstain", "relevant": [],
+                    "abstain_reason": f"No student record exists for {ids}. Please check the student ID.",
+                    "trace": _t("evidence_grading", t0, decision="abstain", reason="unknown student ID")}
         hits = s.get("hits", [])
         th = settings.relevance_threshold
         cand = [h for h in hits if (h.dense_sim or 0) >= th - 0.08 or h.kw_rank]
         top = max((h.dense_sim or 0) for h in hits) if hits else 0.0
-        # heuristic critic: absolute floor + close to the best hit, or lexical support from FTS (top-5)
+        top_kw = max((h.kw_score or 0) for h in hits) if hits else 0.0
+        # heuristic critic: absolute floor + (close to the best dense hit, or strong lexical support).
+        # Lexical support needs >= 30% of the best FTS score: single-term / stem-collision matches
+        # ("generative" ~ "generation") are too weak to count (found in the retrieval audit).
         relevant = [h for h in cand if (h.dense_sim or 0) >= th and
-                    ((h.dense_sim or 0) >= top - 0.08 or (h.kw_rank or 99) <= 5)]
+                    ((h.dense_sim or 0) >= top - 0.08 or
+                     ((h.kw_rank or 99) <= 5 and (h.kw_score or 0) >= 0.3 * top_kw))]
         method = "heuristic"
         if llm.available and cand:
             try:
@@ -158,10 +174,15 @@ def make_nodes(llm: LLM):
             strict = "\nIMPORTANT: a previous draft used figures not present in the evidence. Use only evidence figures." \
                 if s.get("verification") else ""
             partial = "\nNote: some requested information was not found; state that explicitly." if s.get("partial") else ""
-            answer = llm.complete(ANSWER_SYSTEM + strict + partial, f"Question: {s['question']}\n\nEvidence:\n{block}")
-            mode = "llm"
+            try:
+                today = date.today().isoformat()
+                answer = llm.complete(ANSWER_SYSTEM + strict + partial,
+                                      f"Today's date: {today}\nQuestion: {s['question']}\n\nEvidence:\n{block}")
+                mode = "llm"
+            except Exception as e:  # provider outage / rate limit: degrade to a grounded extractive answer
+                answer, mode = extractive_answer(s), f"llm_fallback_extractive ({type(e).__name__})"
         else:
-            answer, mode = extractive_answer(s), "extractive"
+            answer, mode = extractive_answer(s), "offline_extractive"
         return {"answer": normalise_answer(answer), "regenerated": bool(s.get("verification")),
                 "trace": _t("generation", t0, mode=mode, evidence_items=block.count("\n[") + 1)}
 
@@ -208,9 +229,16 @@ def evidence_block(s: State) -> str:
         loc = f"p.{h.page}" if h.chunk_type != "entity_card" else h.metadata.get("source_table", "database")
         parts.append(f"[D{i}] {h.title} ({loc}, {h.section}):\n{h.content}")
     g = s.get("graph") or {}
-    if g.get("facts"):
+    if g.get("facts") and graph_is_relevant(s):
         parts.append("[G1] Knowledge graph relationships:\n" + "\n".join(f"- {f}" for f in g["facts"]))
     return "\n\n".join(parts)
+
+
+def graph_is_relevant(s: State) -> bool:
+    """Graph facts are evidence only when seeded by a question entity or a passage judged relevant."""
+    e = s.get("ents")
+    seeded_by_question = bool(e and (e.faculty or e.course_codes or e.scholarships))
+    return seeded_by_question or any(h.doc_id.startswith("research-") for h in s.get("relevant", []))
 
 
 def _best_sentences(text: str, question: str, n: int = 2) -> str:
@@ -221,25 +249,51 @@ def _best_sentences(text: str, question: str, n: int = 2) -> str:
     return " ".join(x for x in sents if x in keep)
 
 
+_MONEY = re.compile(r"balance|tuition|fee|paid|credit|amount|income|value")
+
+
+def _label(col: str) -> str:
+    return col.replace("_", " ").replace("cgpa", "CGPA").capitalize().replace("Cgpa", "CGPA")
+
+
+def _value(col: str, v) -> str:
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and _MONEY.search(col):
+        return f"${v:,.2f}"
+    if isinstance(v, float):
+        return f"{v:,.2f}"
+    return str(v).replace("_", " ") if isinstance(v, str) and col in ("status", "study_mode") else str(v)
+
+
 def extractive_answer(s: State) -> str:
-    """Deterministic answer used when no LLM is configured: grounded by construction."""
-    out = []
-    for e in s.get("sql", []):
-        if e.row_count == 1:
-            out.append(f"**From university records** [{e.id}]:\n" +
-                       "\n".join(f"- {c.replace('_', ' ')}: **{v}**" for c, v in zip(e.columns, e.rows[0]) if v is not None))
-        elif e.row_count:
-            out.append(f"**From university records** [{e.id}]:\n{e.text}")
+    """Deterministic answer used without an LLM. It quotes facts (grounded by construction) but does not
+    reason over them; the summary line says so explicitly."""
+    sql = [e for e in s.get("sql", []) if e.row_count]
     rel = s.get("relevant", [])
+    if sql and rel:
+        summary = "Here are the matching student records and the relevant policy text. Offline mode quotes the evidence; it does not judge eligibility or combine the two."
+    elif sql:
+        summary = "Here is what the university records show."
+    else:
+        summary = "Here is what the university documents say."
+    out = [f"**Summary:** {summary}"]
+    seen_cols: set[str] = set()
+    for e in sql:
+        if e.row_count == 1:
+            rows = [(c, v) for c, v in zip(e.columns, e.rows[0]) if v is not None and c not in seen_cols]
+            seen_cols |= {c for c, _ in rows}
+            if rows:
+                out.append(f"**Records** [{e.id}]\n\n| Field | Value |\n|---|---|\n" +
+                           "\n".join(f"| {_label(c)} | {_value(c, v)} |" for c, v in rows))
+        else:
+            out.append(f"**Records** [{e.id}]\n\n{e.text}")
     if rel:
-        out.append("**From university documents:**\n" + "\n".join(
-            f"- {_best_sentences(h.content, s['question'])} [D{i}]" for i, h in enumerate(rel[:3], 1)))
+        out.append("**Relevant policy and document text**\n\n" + "\n".join(
+            f"> {_best_sentences(h.content, s['question'])} [D{i}]\n>" for i, h in enumerate(rel[:3], 1)).rstrip(">\n"))
     g = s.get("graph") or {}
-    if g.get("facts") and (s["ents"].faculty or any(h.doc_id.startswith("research-") for h in rel)):
-        out.append("**Related entities** [G1]:\n" + "\n".join(f"- {f}" for f in g["facts"][:6]))
+    if g.get("facts") and graph_is_relevant(s):
+        out.append("**Related people and courses** [G1]\n\n" + "\n".join(f"- {f}" for f in g["facts"][:6]))
     if s.get("partial"):
         out.append("_Some parts of the question could not be answered from the available evidence._")
-    out.append("_Offline extractive mode (no LLM configured): evidence is quoted, not synthesised._")
     return "\n\n".join(out)
 
 
@@ -254,7 +308,7 @@ def build_graph(llm: LLM | None = None):
     g.add_conditional_edges("route", lambda s: {"structured": "structured", "hybrid": "structured",
                                                 "unstructured": "unstructured"}.get(s["route"]["route"], "abstain"),
                             ["structured", "unstructured", "abstain"])
-    g.add_conditional_edges("structured", lambda s: "unstructured" if s["route"]["route"] == "hybrid" else "grade",
+    g.add_conditional_edges("structured", lambda s: "unstructured" if s["route"]["route"] == "hybrid" and not s.get("missing_students") else "grade",
                             ["unstructured", "grade"])
     g.add_edge("unstructured", "graph_ctx")
     g.add_edge("graph_ctx", "grade")
@@ -298,10 +352,15 @@ def to_response(s: State, llm: LLM, total_ms: float) -> dict:
     if g.get("facts") and "G1" in cited:
         sources.append({"id": "G1", "type": "graph", "facts": g["facts"], "seeds": g["seeds"], "cited": True})
     v = s.get("verification") or {}
+    gen = next((t["mode"] for t in reversed(s.get("trace", [])) if t.get("step") == "generation"), None)
     return {
         "question": s["question"], "answer": s.get("answer", ""), "route": s["route"]["route"],
         "route_detail": s["route"], "abstained": s.get("decision") == "abstain" or s["route"]["route"] == "out_of_scope",
         "partial": bool(s.get("partial")), "grounded": v.get("grounded", True), "verification": v,
         "retries": s.get("attempt", 0), "sources": sources, "trace": s.get("trace", []),
         "llm": llm.name, "total_ms": total_ms,
+        # additive fields (backwards compatible) for the evidence inspector
+        "generation_mode": gen or ("abstained" if s.get("answer") else None),
+        "entities": s["ents"].__dict__ if s.get("ents") else {},
+        "graph": {**g, "used_as_evidence": bool(g.get("facts")) and graph_is_relevant(s)} if g else None,
     }

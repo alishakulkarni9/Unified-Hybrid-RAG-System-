@@ -38,6 +38,18 @@ All decisions below were **APPROVED by the user on 2026-11-23** (prompts P2/P3).
 | D26 | **Table cells rebuilt from glyph positions** | `find_tables().extract()` scrambled punctuation (`$1450000 , .`); reading per-cell glyphs fixed it. |
 | D27 | **Fail-soft LLM**: every LLM call has a deterministic fallback | A provider outage or rate limit never breaks a demo. |
 
+## Added during the audit (2026-11-23)
+| # | Decision | Rationale |
+|---|---|---|
+| D28 | **Evidence inspector per answer** (no global side panel) | A global panel tied to a "selected" turn displayed stale evidence next to new questions (audit A1) |
+| D29 | **Explicit derived facts in SQL** (`overdue_balance`, `days_overdue`, `as_of_date`) + today's date in the prompt | The LLM must not infer temporal conditions; a 69-days-overdue balance was judged "not overdue" (A2) |
+| D30 | **Full schema in Text-to-SQL prompts, ordered by schema linking** | With 10 tables, dropping tables caused a wrong answer (A4); ordering keeps the linking signal |
+| D31 | **Entity resolution before retrieval**; unknown student → abstain | Prevents answering about a non-existent record from unrelated documents (A6) |
+| D32 | **Record guard** for student-filtered queries | Defence in depth against LLM SQL returning another student's rows |
+| D33 | **Offline critic needs strong lexical support** (≥ 30% of best FTS score) + domain stop-words | Single-term / stem-collision matches were accepted as evidence (A8) |
+| D34 | **Isolated RNG (`rng2`) for data additions** | Fixes data gaps without changing any previously seeded value used in docs/tests |
+| D35 | **Dataset institution name kept; product rebranded** | The UI, API title, MCP name and prompts say "University Intelligence Assistant". Regenerating the fictional documents and scholarship names ("Halvorsen Access Grant") would change tested data for no functional gain. |
+
 ## Considered and rejected
 - **ChromaDB**: not named by the company. No real keyword/hybrid search. Basic metadata filters with no joins to relational data. Would split data across two stores and weaken joint queries.
 - **Qdrant**: named and strong, but would add a second store alongside Postgres. Kept as a fallback only if Postgres hosting fails.

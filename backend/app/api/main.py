@@ -35,7 +35,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Halvorsen University Intelligence API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="University Intelligence Assistant API", version="1.0.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_methods=["*"], allow_headers=["*"])
 
@@ -58,13 +58,31 @@ def ask(req: AskRequest) -> dict:
 
 @app.get("/api/health")
 def health() -> dict:
-    out = {"llm": get_llm().name, "llm_available": get_llm().available}
+    """Separate, measured status for each subsystem (the UI shows them independently).
+    database: live query; index: real row counts; llm: configured provider (mock = offline extractive)."""
+    from ..config import settings
+    llm = get_llm()
+    out: dict = {
+        "llm": llm.name, "llm_available": llm.available,  # kept for backwards compatibility
+        "llm_status": {"mode": "llm" if llm.available else "offline_extractive",
+                       "provider": llm.name.split(":")[0] if llm.available else "mock",
+                       "model": llm.name.split(" → ")[0].split(":", 1)[-1] if llm.available else None,
+                       "fallback": llm.name.split(" → ")[1] if " → " in llm.name else None},
+    }
+    t0 = time.perf_counter()
     try:
-        counts = query("SELECT (SELECT count(*) FROM uni.students), (SELECT count(*) FROM rag.documents), "
-                       "(SELECT count(*) FROM rag.chunks)")[0]
-        out.update(status="ok", students=counts[0], documents=counts[1], chunks=counts[2])
+        c = query("SELECT (SELECT count(*) FROM uni.students), (SELECT count(*) FROM rag.documents), "
+                  "(SELECT count(*) FROM rag.chunks), (SELECT count(*) FROM rag.chunks WHERE embedding IS NOT NULL), "
+                  "(SELECT count(*) FROM rag.schema_docs)")[0]
+        out["database"] = {"status": "connected", "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+                           "students": c[0]}
+        out["index"] = {"status": "ready" if c[3] else "empty", "documents": c[1], "chunks": c[2],
+                        "embedded_chunks": c[3], "schema_tables": c[4], "embedding_model": settings.embedding_model}
+        out.update(status="ok", students=c[0], documents=c[1], chunks=c[2])
     except Exception as e:
-        out.update(status="degraded", error=type(e).__name__)
+        out["database"] = {"status": "unavailable", "error": type(e).__name__}
+        out["index"] = {"status": "unknown"}
+        out["status"] = "degraded"
     return out
 
 

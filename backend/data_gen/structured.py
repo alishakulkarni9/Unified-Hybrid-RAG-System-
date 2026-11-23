@@ -24,6 +24,7 @@ def _letter(mark: int) -> tuple[str, float]:
 
 def generate(seed: int = 42, n_students: int = 300) -> dict[str, list[tuple]]:
     rng = random.Random(seed)
+    rng2 = random.Random(seed + 1)  # isolated stream for later additions (keeps seeded values stable)
     fake = Faker("en_GB")
     Faker.seed(seed)
 
@@ -37,7 +38,7 @@ def generate(seed: int = 42, n_students: int = 300) -> dict[str, list[tuple]]:
     data["programmes"] = list(U.PROGRAMMES)
     data["faculty"] = [(f[0], f[1], f[2], f[3], f[4],
                         f[1].split()[-1].lower() + "@halvorsen.edu") for f in U.FACULTY]
-    data["courses"] = list(U.COURSES)
+    data["courses"] = list(U.COURSES) + list(U.PROJECT_COURSES)
     data["scholarships"] = list(U.SCHOLARSHIPS)
 
     # ---------- students ----------
@@ -104,6 +105,12 @@ def generate(seed: int = 42, n_students: int = 300) -> dict[str, list[tuple]]:
                     completed.append((c[3], pts))
                     att = round(min(100, max(55, rng.gauss(89, 6))), 1)
                     rows.append((enrol_id, s["sid"], c[0], term, "completed", letter, pts, att))
+            if is_current and level == "PG" and len(pick) < n:  # PG pool exhausted -> research project
+                proj = next(c for c in U.PROJECT_COURSES if c[2] == dept)
+                enrol_id += 1
+                rows.append((enrol_id, s["sid"], proj[0], term, "enrolled", None, None,
+                             round(min(100, max(60, rng2.gauss(90, 6))), 1)))
+                current_enrol_count[proj[0]] = current_enrol_count.get(proj[0], 0) + 1
         data["enrolments"] += rows
         credits = sum(cr for cr, _ in completed)
         cgpa = round(sum(cr * pt for cr, pt in completed) / credits, 2) if credits else None
@@ -209,6 +216,12 @@ def generate(seed: int = 42, n_students: int = 300) -> dict[str, list[tuple]]:
             lst = rng.choice([time(14, 0), time(15, 0)])
             data["timetable"].append((slot, c[0], U.CURRENT_TERM, "Friday", lst, datetime_add(lst, 120),
                                       f"{building[c[2]]} Lab {rng.randint(1, 6)}", "lab"))
+    for c in U.PROJECT_COURSES:  # weekly supervision slot for project courses (isolated RNG)
+        if c[0] in current_enrol_count:
+            slot += 1
+            st = rng2.choice([time(10, 0), time(14, 0)])
+            data["timetable"].append((slot, c[0], U.CURRENT_TERM, rng2.choice(["Tuesday", "Thursday"]), st,
+                                      datetime_add(st, 60), f"{building[c[2]]} Seminar Room", "supervision"))
     return data
 
 

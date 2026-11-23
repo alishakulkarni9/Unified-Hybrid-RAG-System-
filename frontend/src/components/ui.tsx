@@ -1,35 +1,54 @@
-import type { Route } from "../types";
+import type { Route, Source } from "../types";
 
-export const ROUTE_META: Record<Route, { label: string; cls: string; dot: string; desc: string }> = {
-  structured: { label: "Structured · SQL", cls: "bg-sky-50 text-sky-700 ring-sky-200", dot: "bg-sky-500", desc: "Answered from the relational database" },
-  unstructured: { label: "Unstructured · Docs", cls: "bg-violet-50 text-violet-700 ring-violet-200", dot: "bg-violet-500", desc: "Answered from documents via hybrid search" },
-  hybrid: { label: "Hybrid · SQL + Docs", cls: "bg-amber-50 text-amber-800 ring-amber-200", dot: "bg-amber-500", desc: "Joint query over records and documents" },
-  out_of_scope: { label: "Out of scope", cls: "bg-slate-100 text-slate-600 ring-slate-200", dot: "bg-slate-400", desc: "Outside the university knowledge base" },
+/** Plain-language labels: users see what the answer is based on, not the retrieval technique. */
+export const ROUTE_META: Record<Route, { label: string; tech: string; cls: string }> = {
+  structured: { label: "Student records", tech: "Structured · Text-to-SQL", cls: "bg-blue-50 text-blue-700" },
+  unstructured: { label: "University documents", tech: "Unstructured · hybrid search", cls: "bg-indigo-50 text-indigo-700" },
+  hybrid: { label: "Records + policy", tech: "Hybrid · SQL + documents", cls: "bg-sky-50 text-sky-800" },
+  out_of_scope: { label: "Not supported", tech: "Out of scope / blocked", cls: "bg-slate-100 text-slate-600" },
 };
 
-export function RouteBadge({ route }: { route: Route }) {
-  const m = ROUTE_META[route];
-  return (
-    <span title={m.desc} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${m.cls}`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${m.dot}`} />
-      {m.label}
-    </span>
-  );
-}
-
-export function Chip({ children, tone = "slate", title }: { children: React.ReactNode; tone?: "slate" | "green" | "red" | "amber" | "blue"; title?: string }) {
+export function Pill({ children, tone = "slate", title, className = "" }: {
+  children: React.ReactNode; tone?: "slate" | "green" | "red" | "amber" | "blue"; title?: string; className?: string;
+}) {
   const tones = {
     slate: "bg-slate-100 text-slate-600",
     green: "bg-emerald-50 text-emerald-700",
     red: "bg-rose-50 text-rose-700",
-    amber: "bg-amber-50 text-amber-700",
-    blue: "bg-sky-50 text-sky-700",
+    amber: "bg-amber-50 text-amber-800",
+    blue: "bg-blue-50 text-blue-700",
   };
-  return <span title={title} className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ${tones[tone]}`}>{children}</span>;
+  return <span title={title} className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-medium ${tones[tone]} ${className}`}>{children}</span>;
 }
 
-export const SOURCE_TONE: Record<string, string> = {
-  S: "bg-sky-100 text-sky-800 hover:bg-sky-200 ring-sky-300",
-  D: "bg-violet-100 text-violet-800 hover:bg-violet-200 ring-violet-300",
-  G: "bg-emerald-100 text-emerald-800 hover:bg-emerald-200 ring-emerald-300",
+export function Dot({ tone }: { tone: "green" | "red" | "amber" | "slate" | "blue" }) {
+  const c = { green: "bg-emerald-500", red: "bg-rose-500", amber: "bg-amber-500", slate: "bg-slate-400", blue: "bg-blue-500" }[tone];
+  return <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${c}`} />;
+}
+
+const INTENT_LABEL: Record<string, string> = {
+  student_fee_balance: "Fee account", student_profile: "Student profile", student_current_courses: "Current courses",
+  student_timetable: "Timetable", student_grades: "Grades", course_overview: "Course details",
+  course_timetable: "Course schedule", course_enrolment_ranking: "Enrolment ranking", dept_student_stats: "Department statistics",
+  outstanding_by_dept: "Outstanding fees", low_attendance: "Attendance report", scholarship_recipients: "Scholarship recipients",
+  text_to_sql: "Database query",
 };
+
+/** Human-friendly name of a source, used in answer chips. */
+export function sourceLabel(s: Source): string {
+  if (s.type === "sql") return `Records · ${INTENT_LABEL[s.intent] ?? s.intent.replace(/_/g, " ")}`;
+  if (s.type === "graph") return "Relationship graph";
+  if (s.type === "entity_card") return s.title.replace(" (from database)", "");
+  return s.page ? `${s.title} · p.${s.page}` : s.title;
+}
+
+export const intentLabel = (i: string) => INTENT_LABEL[i] ?? i.replace(/_/g, " ");
+
+export function generationLabel(mode?: string | null): { text: string; tone: "blue" | "amber" | "slate" } {
+  if (!mode) return { text: "—", tone: "slate" };
+  if (mode === "llm") return { text: "AI-written from cited evidence", tone: "blue" };
+  if (mode === "offline_extractive") return { text: "Offline mode · evidence quoted", tone: "amber" };
+  if (mode.startsWith("llm_fallback_extractive")) return { text: "AI unavailable · evidence quoted", tone: "amber" };
+  if (mode === "abstained") return { text: "No answer given", tone: "slate" };
+  return { text: mode, tone: "slate" };
+}

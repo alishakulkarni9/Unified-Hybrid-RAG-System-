@@ -19,11 +19,19 @@ export interface AskResponse {
   question: string; answer: string; route: Route;
   route_detail: { route: Route; scores: Record<string, number>; signals: Record<string, boolean>; reason: string };
   abstained: boolean; partial: boolean; grounded: boolean;
-  verification: { grounded?: boolean; checked?: number; derived?: number[]; unsupported?: number[]; citations?: string[] };
+  verification: { grounded?: boolean; checked?: number; derived?: number[]; unsupported?: number[]; citations?: string[]; unknown_citations?: string[] };
   retries: number; sources: Source[]; trace: TraceStep[]; llm: string; total_ms: number;
+  generation_mode?: string | null;
+  entities?: Record<string, string[]>;
+  graph?: { seeds: string[]; facts: string[]; nodes: number; edges: number; used_as_evidence: boolean } | null;
 }
 
-export interface Health { status: string; llm: string; llm_available: boolean; students?: number; documents?: number; chunks?: number }
+export interface Health {
+  status: string; llm: string; llm_available: boolean;
+  llm_status?: { mode: "llm" | "offline_extractive"; provider: string; model: string | null; fallback: string | null };
+  database?: { status: "connected" | "unavailable"; latency_ms?: number; students?: number; error?: string };
+  index?: { status: "ready" | "empty" | "unknown"; documents?: number; chunks?: number; embedded_chunks?: number; schema_tables?: number; embedding_model?: string };
+}
 export interface DocInfo { doc_id: string; title: string; doc_type: string; dept: string | null; year: number | null; chunks: number; table_chunks: number }
 
 export interface Turn { id: number; question: string; response?: AskResponse; error?: string; pending?: boolean }

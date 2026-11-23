@@ -1,121 +1,172 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, GraduationCap, Loader2 } from "lucide-react";
+import { ArrowUp, GraduationCap, Loader2, PanelLeftOpen, RotateCcw } from "lucide-react";
 import { api } from "./api";
 import { AnswerCard } from "./components/AnswerCard";
-import { InsightPanel } from "./components/InsightPanel";
 import { Sidebar } from "./components/Sidebar";
+import { StatusBar } from "./components/StatusBar";
+import { EXAMPLE_GROUPS } from "./examples";
 import type { DocInfo, Health, Turn } from "./types";
 
-const STAGES = ["Routing question", "Retrieving records & documents", "Grading evidence", "Generating grounded answer"];
+const PROGRESS = ["Understanding your question", "Looking up records and documents", "Checking the evidence", "Writing the answer"];
+const WELCOME_GROUPS = EXAMPLE_GROUPS.filter((g) => ["records", "policies", "hybrid"].includes(g.id));
 
 export default function App() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [health, setHealth] = useState<Health>();
+  const [healthError, setHealthError] = useState(false);
   const [docs, setDocs] = useState<DocInfo[]>([]);
-  const [selected, setSelected] = useState<number>();
-  const [focus, setFocus] = useState<string>();
-  const [offline, setOffline] = useState(false);
-  const [stage, setStage] = useState(0);
+  const [forceOffline, setForceOffline] = useState(false);
+  const [sidebar, setSidebar] = useState(() => window.innerWidth >= 1024);
+  const [progress, setProgress] = useState(0);
   const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const busy = turns.some((t) => t.pending);
 
-  const refreshDocs = useCallback(() => { api.documents().then(setDocs).catch(() => {}); }, []);
-  useEffect(() => { api.health().then(setHealth).catch(() => setHealth({ status: "down", llm: "-", llm_available: false })); refreshDocs(); }, [refreshDocs]);
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [turns]);
+  const refreshHealth = useCallback(() => {
+    api.health().then((h) => { setHealth(h); setHealthError(false); }).catch(() => setHealthError(true));
+  }, []);
+  const refreshDocs = useCallback(() => { api.documents().then(setDocs).catch(() => setDocs([])); }, []);
+  useEffect(() => {
+    refreshHealth(); refreshDocs();
+    const t = setInterval(refreshHealth, 30000);
+    return () => clearInterval(t);
+  }, [refreshHealth, refreshDocs]);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [turns]);
   useEffect(() => {
     if (!busy) return;
-    setStage(0);
-    const t = setInterval(() => setStage((s) => Math.min(s + 1, STAGES.length - 1)), 900);
+    setProgress(0);
+    const t = setInterval(() => setProgress((p) => Math.min(p + 1, PROGRESS.length - 1)), 1100);
     return () => clearInterval(t);
   }, [busy]);
+  useEffect(() => {  // auto-grow the input
+    const el = inputRef.current;
+    if (el) { el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; }
+  }, [input]);
 
   async function ask(q: string) {
     const question = q.trim();
     if (!question || busy) return;
     const id = Date.now();
     setInput("");
+    if (window.innerWidth < 1024) setSidebar(false);
     setTurns((ts) => [...ts, { id, question, pending: true }]);
     try {
-      const response = await api.ask(question, offline ? "mock" : undefined);
+      const response = await api.ask(question, forceOffline ? "mock" : undefined);
       setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, response, pending: false } : t)));
-      setSelected(id);
-      setFocus(undefined);
     } catch (e) {
       setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, error: (e as Error).message, pending: false } : t)));
     }
   }
 
-  const current = turns.find((t) => t.id === selected)?.response;
+  const empty = turns.length === 0;
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex items-center gap-3 border-b border-slate-200 bg-white px-5 py-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-sky-500 text-white shadow"><GraduationCap size={20} /></div>
-        <div>
-          <h1 className="text-[15px] font-bold leading-tight text-slate-900">Halvorsen University Intelligence</h1>
-          <p className="text-[11.5px] text-slate-500">Unified hybrid RAG over student records and university documents</p>
-        </div>
-        <div className="ml-auto flex items-center gap-2 text-[11.5px]">
-          <span className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium ${health?.status === "ok" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
-            <span className={`h-1.5 w-1.5 rounded-full ${health?.status === "ok" ? "bg-emerald-500" : "bg-rose-500"}`} />
-            {health?.status === "ok" ? `Postgres · ${health.students} students · ${health.chunks} chunks` : "Backend unavailable"}
-          </span>
-          <button onClick={() => setOffline((o) => !o)} title="Toggle between the LLM and the deterministic offline pipeline"
-            className={`rounded-full px-2.5 py-1 font-medium ring-1 transition ${offline || !health?.llm_available ? "bg-slate-100 text-slate-600 ring-slate-200" : "bg-indigo-50 text-indigo-700 ring-indigo-200"}`}>
-            {offline || !health?.llm_available ? "Offline mode" : `LLM · ${health.llm.split(" → ")[0].replace("groq:", "")}`}
-          </button>
-        </div>
-      </header>
+    <div className="flex h-full">
+      {sidebar && (
+        <>
+          <div className="fixed inset-0 z-30 bg-slate-900/20 lg:hidden" onClick={() => setSidebar(false)} />
+          <div className="fixed inset-y-0 left-0 z-40 lg:static">
+            <Sidebar onAsk={ask} onNewChat={() => setTurns([])} onClose={() => setSidebar(false)}
+              docs={docs} refreshDocs={refreshDocs} busy={busy} />
+          </div>
+        </>
+      )}
 
-      <div className="grid min-h-0 flex-1 grid-cols-[290px_minmax(0,1fr)_430px]">
-        <Sidebar onAsk={ask} docs={docs} refreshDocs={refreshDocs} busy={busy} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+          {!sidebar && (
+            <button onClick={() => setSidebar(true)} title="Open sidebar" aria-label="Open sidebar"
+              className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800">
+              <PanelLeftOpen size={18} />
+            </button>
+          )}
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white"><GraduationCap size={19} /></div>
+          <div className="min-w-0">
+            <h1 className="truncate text-[15px] font-semibold text-slate-900">University Intelligence Assistant</h1>
+            <p className="hidden truncate text-[12px] text-slate-500 sm:block">Your assistant for university records, academic policies and institutional information.</p>
+          </div>
+          <div className="ml-auto">
+            <StatusBar health={health} error={healthError} forceOffline={forceOffline} onToggleOffline={() => setForceOffline((o) => !o)} />
+          </div>
+        </header>
 
-        <main className="flex min-h-0 flex-col">
-          <div className="scroll-thin flex-1 space-y-6 overflow-y-auto px-8 py-6">
-            {turns.length === 0 && (
-              <div className="mx-auto mt-16 max-w-xl text-center">
-                <h2 className="text-2xl font-bold text-slate-800">Ask anything about the university</h2>
-                <p className="mt-2 text-sm text-slate-500">
-                  The assistant routes each question to the student database, the document collection, or both,
-                  then grades its evidence and verifies every figure before answering.
-                </p>
+        <main className="scroll-thin flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
+            {empty ? (
+              <Welcome onAsk={ask} />
+            ) : (
+              <div className="space-y-8">
+                {turns.map((t) => (
+                  <section key={t.id} className="space-y-3">
+                    <div className="flex justify-end">
+                      <p className="max-w-[85%] rounded-2xl rounded-br-md bg-blue-600 px-4 py-2.5 text-[14.5px] leading-relaxed text-white">{t.question}</p>
+                    </div>
+                    {t.pending && (
+                      <div className="flex items-center gap-2.5 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-[14px] text-slate-500">
+                        <Loader2 size={16} className="animate-spin text-blue-600" /> {PROGRESS[progress]}…
+                      </div>
+                    )}
+                    {t.error && (
+                      <div className="flex items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-[14px] text-rose-700">
+                        <span className="flex-1">The request failed: {t.error}</span>
+                        <button onClick={() => { setTurns((ts) => ts.filter((x) => x.id !== t.id)); ask(t.question); }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-[13px] font-medium hover:bg-rose-100">
+                          <RotateCcw size={13} /> Retry
+                        </button>
+                      </div>
+                    )}
+                    {t.response && <AnswerCard r={t.response} />}
+                  </section>
+                ))}
+                <div ref={endRef} />
               </div>
             )}
-            {turns.map((t) => (
-              <div key={t.id} className="space-y-3">
-                <div className="flex justify-end"><div className="max-w-[80%] rounded-2xl rounded-br-sm bg-indigo-600 px-4 py-2.5 text-[14px] text-white shadow-sm">{t.question}</div></div>
-                {t.pending && (
-                  <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500 shadow-sm">
-                    <Loader2 size={15} className="animate-spin text-indigo-600" /> {STAGES[stage]}<span className="pulse-dot">…</span>
-                  </div>
-                )}
-                {t.error && <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{t.error}</div>}
-                {t.response && (
-                  <div onClick={() => setSelected(t.id)} className="cursor-pointer">
-                    <AnswerCard r={t.response} active={t.id === selected} onCite={(cid) => { setSelected(t.id); setFocus(cid + ":" + Date.now()); }} />
-                  </div>
-                )}
-              </div>
-            ))}
-            <div ref={endRef} />
           </div>
-          <form onSubmit={(e) => { e.preventDefault(); ask(input); }} className="border-t border-slate-200 bg-white px-8 py-4">
-            <div className="flex items-end gap-2 rounded-2xl border border-slate-300 bg-white p-2 shadow-sm focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-100">
-              <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={1}
-                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(input); } }}
-                placeholder="e.g. Is HU2024-0057 eligible to take more than 24 credits?"
-                className="max-h-32 flex-1 resize-none bg-transparent px-2 py-1.5 text-[14px] outline-none placeholder:text-slate-400" />
-              <button disabled={busy || !input.trim()} className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white transition hover:bg-indigo-700 disabled:bg-slate-300">
-                {busy ? <Loader2 size={16} className="animate-spin" /> : <ArrowUp size={17} />}
-              </button>
-            </div>
-          </form>
         </main>
 
-        <aside className="min-h-0 border-l border-slate-200 bg-slate-50/60">
-          <InsightPanel r={current} focus={focus?.split(":")[0]} key={selected} />
-        </aside>
+        <div className="border-t border-slate-200 bg-white px-4 py-4 sm:px-6">
+          <form onSubmit={(e) => { e.preventDefault(); ask(input); }} className="mx-auto max-w-3xl">
+            <div className="flex items-end gap-2 rounded-2xl border border-slate-300 bg-white p-2 shadow-sm transition focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-50">
+              <textarea ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} rows={1}
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(input); } }}
+                placeholder="Ask about student records, fees, courses or university policies…"
+                aria-label="Your question"
+                className="max-h-40 flex-1 resize-none bg-transparent px-2 py-2 text-[15px] outline-none placeholder:text-slate-400" />
+              <button disabled={busy || !input.trim()} aria-label="Send"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white transition hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400">
+                {busy ? <Loader2 size={17} className="animate-spin" /> : <ArrowUp size={18} />}
+              </button>
+            </div>
+            <p className="mt-2 text-center text-[11.5px] text-slate-400">Answers are generated only from university records and documents, with sources.</p>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Welcome({ onAsk }: { onAsk: (q: string) => void }) {
+  return (
+    <div className="pt-6 sm:pt-12">
+      <h2 className="text-center text-[28px] font-semibold tracking-tight text-slate-900">How can I help you today?</h2>
+      <p className="mx-auto mt-2 max-w-lg text-center text-[15px] text-slate-500">
+        Ask about student records, fees and courses, or about university policies — or questions that need both.
+      </p>
+      <div className="mt-10 grid gap-4 sm:grid-cols-3">
+        {WELCOME_GROUPS.map((g) => (
+          <div key={g.id}>
+            <h3 className="mb-2 px-1 text-[12px] font-semibold uppercase tracking-wide text-slate-400">{g.title}</h3>
+            <div className="space-y-2">
+              {g.items.slice(0, 2).map((q) => (
+                <button key={q} onClick={() => onAsk(q)}
+                  className="block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-left text-[13.5px] leading-snug text-slate-700 transition hover:border-blue-300 hover:bg-blue-50/40 hover:text-blue-800">
+                  {q}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );

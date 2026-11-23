@@ -25,6 +25,11 @@ TEMPLATES: list[Template] = [
              f"""SELECT s.student_id, s.first_name || ' ' || s.last_name AS student_name,
   SUM(l.amount) FILTER (WHERE l.txn_type = 'tuition_charge' AND l.term = {T}) AS current_term_tuition,
   SUM(l.amount) FILTER (WHERE l.term = {T}) AS current_term_balance,
+  CASE WHEN SUM(l.amount) > 0 AND CURRENT_DATE > MAX(l.due_date) FILTER (WHERE l.term = {T})
+       THEN SUM(l.amount) ELSE 0 END AS overdue_balance,
+  CASE WHEN SUM(l.amount) > 0 AND CURRENT_DATE > MAX(l.due_date) FILTER (WHERE l.term = {T})
+       THEN CURRENT_DATE - MAX(l.due_date) FILTER (WHERE l.term = {T}) ELSE 0 END AS days_overdue,
+  CURRENT_DATE AS as_of_date,
   SUM(l.amount) FILTER (WHERE l.txn_type = 'tuition_charge') AS total_tuition_charged_all_terms,
   COALESCE(SUM(l.amount) FILTER (WHERE l.txn_type = 'late_fee'), 0) AS late_fees,
   COALESCE(-SUM(l.amount) FILTER (WHERE l.txn_type = 'scholarship_credit'), 0) AS scholarship_credits,
@@ -34,7 +39,7 @@ TEMPLATES: list[Template] = [
 FROM uni.students s JOIN uni.fee_ledger l ON l.student_id = s.student_id
 WHERE s.student_id = %(sid)s GROUP BY s.student_id, s.first_name, s.last_name"""),
     Template("student_profile", "Academic profile: programme, year, status, CGPA, active scholarships", "student",
-             r"cgpa|gpa|profile|standing|programme|program|year of study|status|eligib|scholarship|probation|who is|details|about|mode|full.?time",
+             r"cgpa|gpa|profile|standing|programme|program|year of study|status|eligib|scholarship|probation|who is|details|about|mode|full.?time|qualif|income",
              f"""SELECT s.student_id, s.first_name || ' ' || s.last_name AS student_name, p.name AS programme,
   d.name AS department, s.year_of_study, s.status, s.study_mode, s.cgpa, s.household_income,
   (SELECT string_agg(sc.name || ' (' || a.status || ')', ', ') FROM uni.scholarship_awards a
@@ -42,7 +47,7 @@ WHERE s.student_id = %(sid)s GROUP BY s.student_id, s.first_name, s.last_name"""
 FROM uni.students s JOIN uni.programmes p ON p.programme_id = s.programme_id
 JOIN uni.departments d ON d.dept_id = s.dept_id WHERE s.student_id = %(sid)s"""),
     Template("student_current_courses", "Courses a student is taking this term with instructors and attendance", "student",
-             r"course|enrol|taking|registered|class|subject|module|attendance|instructor|teach",
+             r"\bcourses?\b|enrolled in|taking|registered|\bclass(es)?\b|subjects?|modules?|attendance|instructors?|teach|credits",
              f"""SELECT e.course_code, c.title, c.credits, f.full_name AS instructor, e.status, e.attendance_pct
 FROM uni.enrolments e JOIN uni.courses c ON c.course_code = e.course_code
 JOIN uni.faculty f ON f.faculty_id = c.faculty_id
@@ -106,19 +111,21 @@ BY_ID = {t.id: t for t in TEMPLATES}
 AGG_HINT = re.compile(r"how many|number of|count|total|average|avg|mean|which students|list (all|the) students|per department|by department|across|most|highest|largest|popular|fewest|least|lowest|top \d*")
 
 
-def match_templates(question: str, ents: Entities, max_n: int = 2,
-                    include_aggregates: bool = True) -> list[tuple[Template, dict]]:
+def match_templates(question: str, ents: Entities, max_n: int = 2, include_aggregates: bool = True,
+                    default_entity: bool = True) -> list[tuple[Template, dict]]:
+    """default_entity: when no intent keyword matches an entity question, fall back to the entity's
+    default template (profile / course overview). Disabled when an LLM can write a more specific query."""
     q = question.lower()
     out: list[tuple[Template, dict]] = []
     if ents.student_ids:
         sid = ents.student_ids[0]
         out = [(t, {"sid": sid}) for t in TEMPLATES if t.needs == "student" and re.search(t.triggers, q)]
-        if not out:
+        if not out and default_entity:
             out = [(BY_ID["student_profile"], {"sid": sid})]
     elif ents.course_codes:
         c = ents.course_codes[0]
         out = [(t, {"course": c}) for t in TEMPLATES if t.needs == "course" and re.search(t.triggers, q)]
-        if not out:
+        if not out and default_entity:
             out = [(BY_ID["course_overview"], {"course": c})]
     elif include_aggregates and AGG_HINT.search(q):
         # most specific intent first; generic department statistics last

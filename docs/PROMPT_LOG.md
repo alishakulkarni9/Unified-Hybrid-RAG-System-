@@ -31,6 +31,16 @@ Follow-up (during the build, when a git inspection command was declined): "pleas
 | `GRADE_SYSTEM` | Self-RAG relevance critic (JSON) | v2: a passage is relevant if it answers *any part*, even without the specific student. v1 rejected all policy passages for student-specific questions. |
 | `HYDE_SYSTEM` | Hypothetical passage for retry retrieval | Used only on low-evidence retries |
 | `SQL_SYSTEM` | Schema-linked Text-to-SQL (one SELECT, current term, balance = SUM) | Validated by sqlglot; one self-repair round with the validator error |
+| P5 | 2026-11-23 | Audit + redesign | Six-phase request: full codebase walkthrough; audit retrieval, Text-to-SQL and hybrid synthesis (incl. a reported HU2023-0142 / HU2024-0057 mismatch); improve the evaluation; redesign the frontend as "University Intelligence Assistant" with an optional evidence inspector; strict constraints (no hardcoded answers, no git writes, `.env` untouched); final verification and handoff | Mismatch traced to UI state (evidence panel bound to a stale selection + a placeholder suggesting HU2024-0057); the backend never mixed records (4/4 runs + tests). The audit found and fixed 8 more defects (A2–A9 in TESTING.md), including a wrong eligibility verdict (overdue not inferred), a data gap (36 PG students without courses) and a wrong LLM-SQL answer (schema linking). +31 tests (91 total), verdict evaluation (4/4 in LLM mode), CODEBASE_WALKTHROUGH.md, redesigned UI with a per-answer inspector and separate status indicators. |
+
+The full text of P5 was pasted by the user. Summary of its explicit requirements: Phases 1–6 as listed above. It was supplied as a
+pasted document titled "Project Audit, Codebase Walkthrough, RAG Validation & UI Redesign".
+
+### Prompt changes in this round (`backend/app/pipeline/prompts.py`, `structured/service.py`)
+| Prompt | Change | Reason |
+|---|---|---|
+| `ANSWER_SYSTEM` v3 | Answer-first format (**Answer:** → Key facts → Policy → criteria table with ✅/❌/❔ → **Conclusion**), non-technical wording, "only use records of the person asked about", contradiction handling, overdue judged only from explicit fields, today's date supplied | Readable answers for end users (Phase 4); audit A2 |
+| `SQL_SYSTEM` v2 | Join guidance (current courses = enrolments ⋈ courses; names via first/last name); "tables listed most relevant first"; resolved IDs as hints in the user message | Audit A4/A5 |
 
 ---
 

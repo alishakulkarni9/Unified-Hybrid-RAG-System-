@@ -14,8 +14,8 @@ from .structured.service import retrieve_structured
 from .llm.provider import get_llm
 
 server = MCPServer(
-    name="halvorsen-university",
-    instructions="Read-only access to Halvorsen University records (Postgres) and documents (pgvector). "
+    name="university-intelligence",
+    instructions="Read-only access to university records (Postgres) and documents (pgvector). "
                  "Use ask_university for full grounded answers; the other tools return raw evidence.",
 )
 

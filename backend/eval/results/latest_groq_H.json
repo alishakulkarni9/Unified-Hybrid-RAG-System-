@@ -1,0 +1,104 @@
+{
+  "n": 7,
+  "routing": {
+    "accuracy": 1.0,
+    "median_ms": 18.7,
+    "confusion": {
+      "hybrid": {
+        "hybrid": 6
+      },
+      "unstructured": {
+        "unstructured": 1
+      }
+    },
+    "misroutes": []
+  },
+  "retrieval": {
+    "dense": {
+      "recall@5": 1.0,
+      "mrr": 1.0
+    },
+    "keyword": {
+      "recall@5": 0.0,
+      "mrr": 0.0
+    },
+    "hybrid": {
+      "recall@5": 1.0,
+      "mrr": 0.25
+    }
+  },
+  "provider": "groq",
+  "answers": {
+    "structured_exact_match": 0.0,
+    "expected_fact_found": 1.0,
+    "abstention_accuracy": 0.0,
+    "grounded_rate": 1.0,
+    "eligibility_verdict_accuracy": 1.0,
+    "median_latency_ms": 11091.6,
+    "per_question": [
+      {
+        "id": "H01",
+        "route": "hybrid",
+        "abstained": false,
+        "retries": 0,
+        "grounded": true,
+        "ms": 5851.7,
+        "verdict_ok": true
+      },
+      {
+        "id": "H02",
+        "route": "hybrid",
+        "abstained": false,
+        "retries": 0,
+        "grounded": true,
+        "ms": 4897.1,
+        "verdict_ok": true
+      },
+      {
+        "id": "H03",
+        "route": "hybrid",
+        "abstained": false,
+        "retries": 0,
+        "grounded": true,
+        "ms": 4001.8,
+        "contains_expected": true
+      },
+      {
+        "id": "H04",
+        "route": "hybrid",
+        "abstained": false,
+        "retries": 2,
+        "grounded": true,
+        "ms": 21365.9,
+        "verdict_ok": true
+      },
+      {
+        "id": "H05",
+        "route": "hybrid",
+        "abstained": false,
+        "retries": 0,
+        "grounded": true,
+        "ms": 19686.9,
+        "verdict_ok": true
+      },
+      {
+        "id": "H06",
+        "route": "hybrid",
+        "abstained": false,
+        "retries": 0,
+        "grounded": true,
+        "ms": 12539.3,
+        "contains_expected": true
+      },
+      {
+        "id": "H07",
+        "route": "unstructured",
+        "abstained": false,
+        "retries": 0,
+        "grounded": true,
+        "ms": 11091.6,
+        "contains_expected": true
+      }
+    ]
+  }
+}

@@ -3,61 +3,69 @@
 ## Commands
 ```powershell
 cd backend
-..\.venv\Scripts\python -m pytest                          # all tests (DB tests are skipped if DATABASE_URL_ADMIN is unset)
-..\.venv\Scripts\python -m eval.run_eval --provider mock   # offline metrics -> eval/results/latest_mock.json
-..\.venv\Scripts\python -m eval.run_eval --provider groq   # LLM mode (≈3 LLM calls/question; mind free-tier rate limits)
+..\.venv\Scripts\python -m pytest                                    # 91 tests (DB tests skip if DATABASE_URL_ADMIN is unset)
+..\.venv\Scripts\python -m eval.run_eval --provider mock             # full golden set, offline -> eval/results/latest_mock.json
+..\.venv\Scripts\python -m eval.run_eval --provider groq --only H    # hybrid subset with the LLM (≈3 calls/question)
+cd ..\frontend; npm run build                                        # strict TypeScript check + production build
 ```
 
-## Test suite: 60 passed (2026-11-23, 24 s)
-| File | Covers |
-|---|---|
-| `test_sql_safety.py` (37) | 24 unsafe statements rejected (DROP/DELETE/UPDATE/INSERT, stacked statements, DML inside a CTE, SELECT INTO, pg_catalog / information_schema / rag schema, pg_sleep, pg_read_file, current_setting, set_config, dblink, COPY, GRANT, TRUNCATE, ALTER, SET ROLE, FOR UPDATE, empty). LIMIT injection and clamping. CTEs and joins allowed. **Every template passes the validator.** |
-| `test_units.py` (8) | Grounding (exact, derived, invented, IDs ignored), citation normalisation, SQL and PDF table-to-text, entity extraction, template matching priority |
-| `test_router.py` (4) | Routing accuracy ≥ 85% on 19 held-out questions. Safety guard blocks DML, injection and credential requests before retrieval. |
-| `test_pipeline_db.py` (11) | DB layer blocks writes and the `rag` schema under `app_reader`. Exact balance equals ground-truth SQL (1325.00). Refund answer cites the policy table. Hybrid combines SQL and policy. Out-of-scope abstains with no sources. Research filter + graph multi-hop. Every pipeline stage appears in the trace. |
+## Test suite: 91 passed (2026-11-23, ~54 s)
+| File | Tests | Covers |
+|---|---|---|
+| `test_sql_safety.py` | 37 | 24 unsafe statements rejected (DML/DDL, stacked statements, DML in CTE, SELECT INTO, system/rag schemas, pg_sleep, pg_read_file, current_setting, set_config, dblink, COPY, GRANT, TRUNCATE, ALTER, SET ROLE, FOR UPDATE, empty). LIMIT added/clamped. CTEs and joins allowed. Every template validates. |
+| `test_units.py` | 8 | Grounding (exact, derived, invented, IDs ignored), citation normalisation, SQL and PDF table-to-text, entity extraction, template priority |
+| `test_router.py` | 4 | Held-out routing ≥ 85%. Safety guard on DML / injection / credential requests. |
+| `test_pipeline_db.py` | 11 | DB role blocks writes and the `rag` schema. Exact balance = ground truth. Refund cites the policy table. Hybrid combines SQL + policy. Abstention. Graph multi-hop. Full trace. |
+| `test_retrieval_hybrid.py` | 31 | RRF formula and ordering. Gold document in the top 3 for **dense, keyword and hybrid** (4 queries × 3 modes). Keyword leg on exact terms. Metadata filter. No duplicate chunks. **Records belong to the asked student (4 IDs).** Unknown ID → abstain. Zero balance reported as $0.00. **Hybrid eligibility evidence has the correct record (CGPA 3.62, balance 1325) and the policy criteria (3.60, overdue)** and never mentions another student. Graph facts gated by relevance. Unsupported questions abstain. Offline answer format and mode. Explicit overdue fields. Every active student has current enrolments. |
 
-## Evaluation: `eval/golden_set.json` (37 questions)
-Offline/deterministic mode (`--provider mock`), 2026-11-23:
+## Evaluation results (executed 2026-11-23)
+Golden set: `backend/eval/golden_set.json`, 37 questions (10 structured, 16 unstructured, 7 hybrid/graph, 4 out-of-scope).
 
+**Offline mode (`--provider mock`, full set):**
 | Metric | Value |
 |---|---|
-| Routing accuracy | **94.6%** (35/37), median 17 ms |
-| Confusion | structured 10/10 · unstructured 14/17 (3 → structured; 1 accepted as alt route) · hybrid 6/6 · out_of_scope 4/4 |
-| Retrieval Recall@5 / MRR: dense | 1.000 / 0.931 |
-| Retrieval Recall@5 / MRR: keyword (FTS) | 0.941 / 0.882 |
-| Retrieval Recall@5 / MRR: hybrid (RRF) | 1.000 / 0.926 |
-| Structured exact-match vs ground-truth SQL | **100%** |
-| Expected fact present | **100%** |
+| Routing accuracy | **94.6%** (35/37), median 16–19 ms |
+| Retrieval Recall@5 / MRR, dense | 1.000 / 0.931 |
+| Retrieval Recall@5 / MRR, keyword (FTS) | 0.941 / 0.853 |
+| Retrieval Recall@5 / MRR, hybrid (RRF) | 1.000 / 0.926 |
+| Structured exact-match vs ground-truth SQL | **100%** (4/4) |
+| Expected fact present | **100%** (excluding LLM-only calculations) |
 | Abstention accuracy | **100%** |
 | Grounded answers | **100%** |
-| Median end-to-end latency (offline) | 0.93 s |
+| Eligibility verdicts | not measured: offline mode quotes evidence and does not judge |
 
-**Reading the ablation honestly:** on this small, clean corpus, dense retrieval alone is already strong. Hybrid RRF
-matches its recall, with a 0.005 lower MRR. Keyword search gives exact-token robustness (policy codes such as
-`FIN-04`, course codes, figures), and RRF keeps recall at 1.0 when either leg misses.
-
-**LLM-mode spot checks** (Groq gpt-oss-120b, manual, 2026-11-23): scholarship eligibility (hybrid, correct "not
-eligible — overdue $1,325.00"), Access Grant eligibility (correct, criteria table), week-2 refund
-($4,900.00 × 75% = $3,675.00, derived figure verified), department with highest attendance (LLM SQL validated,
-EEE 85.95%), and BUS students with >3 courses (LLM SQL, 57). All were grounded with valid citations.
-
-## Bugs found and fixed during testing
-| Issue | Fix |
+**LLM mode (`--provider groq --only H`, Groq gpt-oss-120b):**
+| Metric | Value |
 |---|---|
-| PDF headings were merged into body blocks, so the whole document became one section | Line-level font-size segmentation |
-| Ligatures (`ﬁ`) broke keyword search | NFKC normalisation |
-| Table cells were scrambled (`$1450000 , .`, `089 .`) | Per-cell glyph reconstruction |
-| Groq `llama-3.3-70b-versatile` retired (404) | Switched to `openai/gpt-oss-120b`; LLM calls made fail-soft |
-| LLM grader rejected policy passages for student-specific questions | Clarified the grader prompt + a high-similarity veto guard |
-| gpt-oss cites as `【S1】` | Answer normalisation |
-| Refund used multi-term tuition | Fee template exposes `current_term_tuition` / `current_term_balance` |
-| Aggregate template mis-fired ("highest attendance by dept") | LLM-first for open aggregates; templates as fallback |
-| Generic policy questions over-routed to hybrid | Hybrid requires an entity identifier (85.7% → 94.6%) |
-| Regex `\b` written as a backspace character by a patch script | Fixed and scanned all sources for control characters |
+| Eligibility verdict accuracy | **100%** (4/4: H01 not eligible (overdue), H02 yes, H04 yes, H05 yes) |
+| Expected fact / calculation | **100%** (3/3: refund $3,675.00, late fee $75, DS510) |
+| Grounded answers | **100%** (7/7) |
+| Median latency | 11.1 s (H04 took 2 retries: 21 s) |
+
+**Manual LLM-mode flexibility checks (2026-11-23):** lower-case/paraphrased ID question (correct verdict), email + enrolment
+year (LLM SQL), credits by **name** "Aarav Sharma" (LLM SQL, 24 = ground truth), department with highest attendance (LLM SQL),
+DS510 students below 75% (LLM SQL), highest-tuition programme (LLM SQL), unknown ID HU2099-9999 (abstains), blood type (says not recorded).
+
+## Audit findings fixed in this round
+| # | Finding | Type | Fix | Regression test |
+|---|---|---|---|---|
+| A1 | The UI evidence panel showed a *previous* answer's evidence (e.g. HU2024-0057 next to the HU2023-0142 question); the input placeholder suggested HU2024-0057 | UI state | Inspector attached to each answer; placeholder has no ID | build + `test_hybrid_eligibility…` (backend never mixes records) |
+| A2 | LLM concluded "not overdue" for a balance 69 days past due (no date in context) | Synthesis | `overdue_balance`, `days_overdue`, `as_of_date` computed in SQL; today's date in the prompt | `test_overdue_is_explicit_in_records` + LLM verdict eval |
+| A3 | 36 second-year PG students had no current enrolments (6-course PG pool exhausted) | Data | Research-project courses with an isolated RNG (all seeded values unchanged) | `test_every_active_student_has_current_enrolments` |
+| A4 | Name-based question answered "0 credits" (schema linking dropped `enrolments`) | Text-to-SQL | All 10 tables sent, ranked by linking; join guidance | manual (LLM) |
+| A5 | "enrolment year" matched the current-courses template (substring `enrol`); an empty template was retried instead of LLM SQL | Template matching | Stricter triggers; empty template → LLM SQL; no default template when an LLM can be specific | manual (LLM) |
+| A6 | Unknown student IDs fell through to document retrieval | Entity resolution | `resolve_students` → abstain with "No student record exists" | `test_unknown_student_abstains…` |
+| A7 | Answer generation had no LLM error handling (the earlier patch never applied) | Robustness | try/except → extractive fallback, `generation_mode` reported | – |
+| A8 | Offline critic accepted unrelated passages via generic words ("use") and stem collisions ("generative" ~ "generation") | Retrieval relevance | Domain stop-words; lexical support needs ≥ 30% of the best FTS score | `test_graph_facts_only_used_when_relevant` |
+| A9 | Graph facts were added to the evidence even when unrelated | Synthesis | `graph_is_relevant` gate | same |
 
 ## Known limitations
-- Routing misses: re-mark fee (U05) and payment due date (U16) route to structured. The pipeline still answers
-  correctly via the structured → documents fallback (one extra hop).
-- The heuristic critic (offline mode) is more permissive than the LLM critic, so offline answers may include an extra context passage.
-- Grounding checks numbers, not dates written in words or every qualitative claim.
-- Evaluation metrics were computed in offline mode. The LLM path was verified by spot checks, to stay within free-tier rate limits.
+* **Routing:** U05 (re-mark fee) and U16 (FIN-04 due date) route to structured. Answers are still correct via the documents fallback (one extra hop).
+* **Keyword search is Postgres FTS, not BM25.** OR semantics plus stemming produce weak single-term matches; the critic compensates.
+* **No near-duplicate removal** (an entity card and a policy table can repeat a fact).
+* **Department metadata filter** is implemented but not inferred from questions by the pipeline.
+* **Offline mode** quotes evidence: it does not judge eligibility, compute refunds, or answer questions no template covers.
+* **Student names** are resolved only through LLM SQL (no deterministic name→ID resolution, no disambiguation of duplicate names).
+* **Grounding** checks numbers and citations, not every qualitative claim. A wrong-but-real number (e.g. from the wrong row) would pass. A3/A4 show such errors must be caught upstream.
+* **LLM evaluation** covered the hybrid subset plus manual checks (free-tier rate limits). Results can vary run to run.
+* `CURRENT_DATE` comes from the database clock, so "overdue" depends on the real date.

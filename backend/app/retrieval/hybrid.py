@@ -14,7 +14,10 @@ from ..embeddings import embed_query
 
 STOP = set("""a an the of to in on for and or is are was were be been what which who whom whose how when where why
 does do did can could should would will i me my we our you your it its this that these those there their with
-about as at by from into than then any all please tell show give list much many""".split())
+about as at by from into than then any all please tell show give list much many
+use used using get make need may also there here if my his her they them student students""".split())
+# generic verbs / pronouns produce single-term OR matches with no topical signal (found in the retrieval audit:
+# "use" matched "using secure aggregation" in an unrelated research paper)
 
 
 @dataclass
@@ -81,6 +84,16 @@ def keyword_search(text: str, k: int, filters: dict | None = None) -> list[tuple
                  f"WHERE c.tsv @@ q AND {w} ORDER BY score DESC LIMIT %s", [tsq, *p, k])
 
 
+def rrf_fuse(ranked_lists: list[list[str]], k: int) -> dict[str, float]:
+    """Reciprocal Rank Fusion: score(d) = sum over lists of 1 / (k + rank_d). Rank-based, so the very
+    different scales of cosine similarity and ts_rank_cd never need normalising."""
+    scores: dict[str, float] = {}
+    for ranked in ranked_lists:
+        for rank, doc in enumerate(ranked, start=1):
+            scores[doc] = scores.get(doc, 0.0) + 1.0 / (k + rank)
+    return scores
+
+
 def hybrid_search(text: str, k: int | None = None, filters: dict | None = None,
                   qvec: np.ndarray | None = None, mode: str = "hybrid") -> tuple[list[Hit], dict]:
     """mode: hybrid | dense | keyword (the latter two are used for ablation in eval)."""
@@ -93,13 +106,16 @@ def hybrid_search(text: str, k: int | None = None, filters: dict | None = None,
         for rank, r in enumerate(dense_search(qvec, pool, filters), start=1):
             h = hits.setdefault(r[0], Hit(*r[:9]))
             h.dense_rank, h.dense_sim = rank, round(float(r[9]), 4)
-            h.rrf += 1.0 / (settings.rrf_k + rank)
     t1 = time.perf_counter()
     if mode in ("hybrid", "keyword"):
         for rank, r in enumerate(keyword_search(text, pool, filters), start=1):
             h = hits.setdefault(r[0], Hit(*r[:9]))
             h.kw_rank, h.kw_score = rank, round(float(r[9]), 4)
-            h.rrf += 1.0 / (settings.rrf_k + rank)
+    by_rank = lambda attr: [h.chunk_id for h in sorted((h for h in hits.values() if getattr(h, attr)),  # noqa: E731
+                                                       key=lambda h: getattr(h, attr))]
+    fused = rrf_fuse([by_rank("dense_rank"), by_rank("kw_rank")], settings.rrf_k)
+    for cid, score in fused.items():
+        hits[cid].rrf = score
     ranked = sorted(hits.values(), key=lambda h: h.rrf, reverse=True)[:k]
     sims = [h.dense_sim for h in ranked if h.dense_sim is not None]
     stats = {

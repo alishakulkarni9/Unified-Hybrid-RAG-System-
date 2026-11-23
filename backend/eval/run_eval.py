@@ -42,8 +42,11 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--provider", default="mock")
     ap.add_argument("--no-answers", action="store_true", help="only routing + retrieval metrics")
+    ap.add_argument("--only", default="", help="comma-separated id prefixes, e.g. H or S,U (limits LLM usage)")
     args = ap.parse_args()
     gold = json.loads((HERE / "golden_set.json").read_text(encoding="utf-8"))
+    if args.only:
+        gold = [it for it in gold if it["id"].startswith(tuple(args.only.split(",")))]
     router = get_router()
 
     # 1) routing
@@ -69,7 +72,7 @@ def main() -> None:
 
     # 3) end-to-end answers
     if not args.no_answers:
-        exact, contain, abst, e2e_lat, grounded, rows = [], [], [], [], [], []
+        exact, contain, abst, e2e_lat, grounded, rows, verdicts = [], [], [], [], [], [], []
         for it in gold:
             r = run(it["q"], provider=args.provider)
             e2e_lat.append(r["total_ms"])
@@ -84,23 +87,30 @@ def main() -> None:
                 ok = any(isinstance(v, (int, float)) and abs(float(v) - float(truth)) < 0.01 for v in vals)
                 exact.append(ok)
                 rec["exact"] = ok
-            if it.get("expect"):
+            if it.get("expect") and not (it.get("llm_only") and args.provider == "mock"):  # calculations need an LLM
                 ok = it["expect"].lower() in blob.lower()
                 contain.append(ok)
                 rec["contains_expected"] = ok
+            if it.get("verdict") and args.provider != "mock":  # offline mode quotes evidence, it does not judge  # yes/no eligibility verdict read from the answer's first line
+                head = r["answer"].split("\n")[0].lower()
+                said_no = any(w in head for w in ("not eligible", "does not", "not currently", "ineligible", "cannot", "not qualify", "no,"))
+                ok = (said_no and it["verdict"] == "no") or (not said_no and it["verdict"] == "yes" and not r["abstained"])
+                verdicts.append(ok)
+                rec["verdict_ok"] = ok
             if it["route"] == "out_of_scope" or r["abstained"]:
                 abst.append(r["abstained"] == (it["route"] == "out_of_scope"))
             rows.append(rec)
         results["answers"] = {
-            "structured_exact_match": round(sum(exact) / max(1, len(exact)), 3),
-            "expected_fact_found": round(sum(contain) / max(1, len(contain)), 3),
-            "abstention_accuracy": round(sum(abst) / max(1, len(abst)), 3),
+            "structured_exact_match": round(sum(exact) / len(exact), 3) if exact else None,  # None = not measured
+            "expected_fact_found": round(sum(contain) / len(contain), 3) if contain else None,
+            "abstention_accuracy": round(sum(abst) / len(abst), 3) if abst else None,
             "grounded_rate": round(sum(grounded) / len(grounded), 3),
+            "eligibility_verdict_accuracy": (round(sum(verdicts) / len(verdicts), 3) if verdicts else None),
             "median_latency_ms": round(statistics.median(e2e_lat), 1), "per_question": rows}
 
     out_dir = HERE / "results"
     out_dir.mkdir(exist_ok=True)
-    (out_dir / f"latest_{args.provider}.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
+    (out_dir / f"latest_{args.provider}{'_' + args.only.replace(',', '') if args.only else ''}.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     print(json.dumps({k: v for k, v in results.items() if k != "answers"}, indent=2))
     if "answers" in results:
         print(json.dumps({k: v for k, v in results["answers"].items() if k != "per_question"}, indent=2))

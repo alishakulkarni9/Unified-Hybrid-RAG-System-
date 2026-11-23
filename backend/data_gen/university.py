@@ -85,6 +85,17 @@ COURSES = [
     ("EL510", "Educational Leadership", "EDU", 6, "PG", "F-EDU-01", 30, "School improvement, policy and change management."),
 ]
 
+# Final-year PG research projects. Kept OUT of the elective pools (and generated with a separate RNG) so adding
+# them does not shift the seeded random stream: they fill the current term of second-year PG students whose
+# 6-course PG pool is exhausted (bug found in the data audit: 36 PG students had no current enrolments).
+PROJECT_COURSES = [
+    ("DS690", "Data Science Research Project", "CSE", 12, "PG", "F-CSE-01", 60, "Supervised research project and dissertation in data science."),
+    ("PS690", "Power Systems Research Project", "EEE", 12, "PG", "F-EEE-01", 40, "Supervised research project in power and energy systems."),
+    ("MB690", "MBA Capstone Consulting Project", "BUS", 12, "PG", "F-BUS-01", 60, "Team consulting engagement with an industry partner."),
+    ("ST690", "Statistics Dissertation", "MTH", 12, "PG", "F-MTH-01", 40, "Independent statistical research dissertation."),
+    ("EL690", "Educational Leadership Dissertation", "EDU", 12, "PG", "F-EDU-01", 30, "Practice-based research dissertation in school leadership."),
+]
+
 # scholarship_id, name, type, annual amount, min CGPA, handbook section
 SCHOLARSHIPS = [
     ("SCH-MERIT", "Merit Excellence Scholarship", "merit", 4000.00, 3.60, "Scholarship Policy s.2"),

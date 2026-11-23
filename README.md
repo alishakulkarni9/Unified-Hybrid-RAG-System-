@@ -3,9 +3,11 @@ Unified Hybrid RAG system for intelligent retrieval and synthesis across structu
 
 ---
 
-## Halvorsen University Intelligence Assistant
+## University Intelligence Assistant
 
-A question-answering system for a fictional university. For each question it decides whether to query the
+*Your assistant for university records, academic policies and institutional information.*
+
+A question-answering system demonstrated on a fictional, reproducibly generated university dataset. For each question it decides whether to query the
 **student database** (records, fees, enrolments, timetables), the **document collection** (handbook,
 policies, research papers), or **both**. It then grades its own evidence, retries when that evidence is weak,
 and answers with **verified figures and clickable citations**. When it cannot answer reliably, it says so.
@@ -21,10 +23,11 @@ and answers with **verified figures and clickable citations**. When it cannot an
 | Routing accuracy (37 labelled questions, 4 routes) | **94.6 %** at a median of 17 ms (no LLM call) |
 | Structured exact-match vs ground-truth SQL | **100 %** |
 | Retrieval Recall@5 (dense / keyword / hybrid RRF) | 1.00 / 0.94 / **1.00** |
+| Eligibility verdicts, LLM mode (hybrid subset) | **4 / 4 correct**; calculations 3 / 3; grounded 7 / 7 |
 | Expected fact present in answer evidence | **100 %** |
 | Abstention accuracy (out-of-scope + unsafe) | **100 %** |
 | Answers passing the numeric grounding check | **100 %** |
-| Automated tests (`pytest`) | **60 passed** |
+| Automated tests (`pytest`) | **91 passed** |
 
 ## Features → techniques
 
@@ -43,9 +46,9 @@ and answers with **verified figures and clickable citations**. When it cannot an
 | **Orchestration** | A LangGraph state machine with conditional edges and a per-stage trace, shown in the UI. |
 | **LLM independence** | LangChain chat models: Groq first, falling back to Gemini, or a deterministic offline mode. |
 | **MCP** | MCP Python SDK v2 server with 3 read-only tools: `ask_university`, `search_documents`, `query_university_data`. |
-| **Frontend** | React + TypeScript + Vite + Tailwind: chat, route badges, grounding status, citation chips, an evidence panel (SQL + result table, page-level sources with dense/keyword/RRF scores), a reasoning-trace timeline, and PDF upload. |
+| **Frontend** | React + TypeScript + Vite + Tailwind. A clean chat UI with readable answers (summary, key facts, policy, eligibility criteria table, conclusion), citation chips, separate database / index / AI status, a collapsible sidebar, and PDF upload. Each answer has an optional inspector (*View how this answer was generated*): classification, checks, SQL + rows, passages with dense/keyword/RRF ranks, graph, full trace. |
 
-Architecture and data flow: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Decisions: [docs/DECISIONS.md](docs/DECISIONS.md)
+Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · File-by-file walkthrough: [docs/CODEBASE_WALKTHROUGH.md](docs/CODEBASE_WALKTHROUGH.md) · Decisions: [docs/DECISIONS.md](docs/DECISIONS.md) · Tests & audit: [docs/TESTING.md](docs/TESTING.md)
 
 ## Setup (Windows / PowerShell; Python 3.12, Node 18+)
 
@@ -85,7 +88,7 @@ The **Offline mode** toggle in the UI header (or `LLM_PROVIDER=mock`) runs the w
 
 ```powershell
 cd backend
-..\.venv\Scripts\python -m pytest                          # 60 tests (unit, safety, routing, end-to-end on the DB)
+..\.venv\Scripts\python -m pytest                          # 91 tests (unit, safety, routing, retrieval, hybrid, end-to-end)
 ..\.venv\Scripts\python -m eval.run_eval --provider mock   # metrics -> eval/results/latest_mock.json
 ```
 
