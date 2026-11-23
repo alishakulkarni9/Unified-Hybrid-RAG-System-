@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+
+html, body, #root { height: 100%; }
+body { background: #f6f7fb; color: #0f172a; -webkit-font-smoothing: antialiased; }
+
+.prose-answer { font-size: 0.925rem; line-height: 1.65; }
+.prose-answer p { margin: 0.45rem 0; }
+.prose-answer ul, .prose-answer ol { margin: 0.4rem 0 0.4rem 1.2rem; }
+.prose-answer ul { list-style: disc; }
+.prose-answer ol { list-style: decimal; }
+.prose-answer li { margin: 0.15rem 0; }
+.prose-answer strong { color: #0b1f3a; font-weight: 650; }
+.prose-answer h1, .prose-answer h2, .prose-answer h3 { font-weight: 650; margin: 0.6rem 0 0.3rem; }
+.prose-answer table { border-collapse: collapse; margin: 0.6rem 0; font-size: 0.82rem; width: 100%; }
+.prose-answer th { background: #eef2f8; text-align: left; font-weight: 600; }
+.prose-answer th, .prose-answer td { border: 1px solid #dbe2ec; padding: 0.35rem 0.55rem; vertical-align: top; }
+.prose-answer code { background: #eef2f8; padding: 0.05rem 0.3rem; border-radius: 4px; font-size: 0.82em; }
+.prose-answer em { color: #64748b; }
+
+.scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+
+@keyframes pulse-dot { 0%, 100% { opacity: .3 } 50% { opacity: 1 } }
+.pulse-dot { animation: pulse-dot 1.2s ease-in-out infinite; }

@@ -14,6 +14,23 @@ Real prompts given to Claude Code (Opus 5.5) during development, with their purp
 2. Yes, however I'd like you to take into consideration the time constraint to build everything end-to-end. So please involve technologies which will be guranteed to work smoothly and get implemented comfortably.
 3. Not yet. I have the repo made in github.I would like reminders from you to commit changes at stages as I would like to make commits myself.
 ```
+| P4 | 2026-11-23 | M1–M9 | Check the repo connection (README/.gitignore missing locally). Urgent: `.env` not ignored. Build the whole project end-to-end efficiently without compromising quality, taking approvals at stages | Found the local `main` has no shared history with GitHub (gave a fix). Merged GitHub's .gitignore with project rules and verified `.env` was never committed. Built and verified the full system: seeded Neon data, ingestion, hybrid retrieval, Text-to-SQL with 4-layer safety, LangGraph Self-RAG pipeline, Graph RAG, MCP, React UI, 60 tests, evaluation harness. Fixed 10 bugs found by testing (see TESTING.md). |
+
+### P4 — Full text
+```
+1. please check if i have connected to my repo now?. I have pasted to 2api keys in my .env, however i still cant see the readme and .gitignore i had checked on github when i made the repo.
+2. Now secondly and most importantly, i want to efficently use my tokens, and build this project flawlessly. So if the setup is good and in-place, i'd like you to now kick start the implementation. I feel going module wise through all of them might end up reaching the limit and i really have a time crunch on this project. Also considering the fact that i cannot afford compromising on the quality of this project.
+3. So take my approvals on stages, but now lets build the project end-to-end
+```
+Follow-up (during the build, when a git inspection command was declined): "please please i need to add my .env to .gitignore i forgot. please help me fix it" — outcome: .gitignore created immediately; `git check-ignore` confirmed `.env` is ignored; `git log --all -- .env` confirmed it was never committed.
+
+### Prompts used inside the application (in `backend/app/pipeline/prompts.py`, `structured/service.py`)
+| Prompt | Purpose | Outcome / iteration |
+|---|---|---|
+| `ANSWER_SYSTEM` | Grounded synthesis with mandatory citations, exact figures, policy → record → conclusion | v2 added "not verifiable instead of assuming" and "trust SQL ORDER BY/LIMIT" after spot checks showed "assumed satisfied" and a misread LIMIT 1 |
+| `GRADE_SYSTEM` | Self-RAG relevance critic (JSON) | v2: a passage is relevant if it answers *any part*, even without the specific student. v1 rejected all policy passages for student-specific questions. |
+| `HYDE_SYSTEM` | Hypothetical passage for retry retrieval | Used only on low-evidence retries |
+| `SQL_SYSTEM` | Schema-linked Text-to-SQL (one SELECT, current term, balance = SUM) | Validated by sqlglot; one self-repair round with the validator error |
 
 ---
 

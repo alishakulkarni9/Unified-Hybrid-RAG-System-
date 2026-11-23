@@ -31,5 +31,12 @@ Use **Python 3.12** (`python`, not `py` which is 3.14). Pin dependency versions.
 ## Layout (planned)
 `backend/app/{api,llm,ingestion,retrieval,structured,routing,pipeline,graph}` · `backend/data_gen` · `backend/db` · `backend/tests` · `backend/eval` · `frontend/` (React+TS+Vite) · `docs/`
 
-## Commands
-See `README.md` → Setup / Run / Test (kept current).
+## Commands (run from backend/, venv at repo root)
+- Data: `..\.venv\Scripts\python -m data_gen.generate_all` then `-m app.ingestion.run`
+- API: `..\.venv\Scripts\python -m uvicorn app.api.main:app --port 8000` · UI: `cd frontend; npm run dev`
+- Tests: `..\.venv\Scripts\python -m pytest` (60) · Eval: `-m eval.run_eval --provider mock`
+- When patching via Python scripts, use raw strings for regex (a `\b` once became a backspace char).
+
+## Gotchas
+- Groq model: `openai/gpt-oss-120b` (llama-3.3 retired). MCP SDK v2 uses `MCPServer`, not FastMCP.
+- Fee template exposes current_term_* columns; use them for per-term calculations.

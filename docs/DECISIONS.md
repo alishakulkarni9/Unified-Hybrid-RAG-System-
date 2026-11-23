@@ -12,20 +12,31 @@ All decisions below were **APPROVED by the user on 2026-11-23** (prompts P2/P3).
 | D4 | Fusion | **Reciprocal Rank Fusion (k=60)** | No dependence on score scales, no tuning. | Ignores score magnitude. |
 | D5 | Embeddings | **`BAAI/bge-small-en-v1.5`** via sentence-transformers (CPU, 384-d) | Good retrieval quality for its size, no GPU required. | ~250 MB one-time download (torch CPU). |
 | D6 | Orchestration | **LangGraph** state graph: route → retrieve → grade → (retry/HyDE) → generate → verify | Named by the company (LangChain ecosystem). The Self-RAG loop maps directly onto graph edges. The graph diagram can be exported for the PPT. Mature 1.x API. | Framework dependency; versions pinned in requirements. |
-| D7 | LLM interface | **LangChain chat models**: `ChatGroq` (primary: lowest latency, best for the demo video), `ChatGoogleGenerativeAI` (fallback), plus our own deterministic **MockChatModel** | Provider switch through `LLM_PROVIDER`. The mock keeps development and tests offline. | Free-tier rate limits. Mitigation: at most ~3 LLM calls per question, and cheap heuristic grading before any LLM grading. |
+| D7 | LLM interface | **LangChain chat models**: `ChatGroq` with **`openai/gpt-oss-120b`**, reasoning_effort=low (primary; `llama-3.3-70b-versatile` was retired: 404 on 2026-11-23), `ChatGoogleGenerativeAI` (fallback), plus our own deterministic **MockChatModel** | Provider switch through `LLM_PROVIDER`. The mock keeps development and tests offline. | Free-tier rate limits. Mitigation: at most ~3 LLM calls per question, and cheap heuristic grading before any LLM grading. |
 | D8 | Text-to-SQL | **Schema linking + templates + LLM generation**, all passing our own **sqlglot validator** and executed with a **read-only role**, READ ONLY transaction and statement_timeout | Templates guarantee exact numbers for common intents. The LLM handles the long tail. LangChain's `SQLDatabaseChain` is not used because it bypasses the safety layer. | Templates cover fewer phrasings. |
 | D9 | Router | **Our own semantic router**: exemplar-embedding similarity + deterministic signals (ID regex, aggregation words), with "close margin → HYBRID" | Fast (no LLM call), testable, and needs HYBRID detection, which the `semantic-router` library does not handle cleanly. | Needs ~15 exemplars per route. |
 | D10 | Schema mapping | (a) Embedded table and column descriptions for schema linking. (b) **Table-to-text entity cards** (courses, scholarships, departments, programmes) with `source_table`/`pk` metadata. (c) PDF tables turned into row-level text | Directly addresses the "Schema Mapping" evaluation criterion. Connects vector hits to exact SQL rows. | Extra ingestion step (small). |
 | D11 | Self-RAG | Evidence grader node; **at most 2 retries** (rewrite, then HyDE), then abstain | Explicit failure handling, bounded latency. | "Self-RAG-inspired": no reflection-token fine-tuning. |
 | D12 | HyDE | Only triggered when fused retrieval confidence is below the threshold | Helps vague queries without drift on precise ones. | Threshold tuned on the eval set. |
-| D13 | Graph RAG (Tier 2) | `kg.nodes`/`kg.edges` in Postgres + **networkx** traversal for multi-hop questions | Named by the company. Pure-Python, so it adds no infrastructure. | Limited compared with Neo4j; enough at this scale. |
-| D14 | MCP (Tier 2) | Official **`mcp` Python SDK (FastMCP)**, read-only tools; demonstrated with MCP Inspector or Claude Desktop | Named by the company ("enterprise data connectors"). Reuses the service layer. | – |
+| D13 | Graph RAG (Tier 2) | **networkx graph built in memory at startup** from `uni.*` + document metadata (CHANGED: no kg tables needed; always consistent with the source) for multi-hop questions | Named by the company. Pure-Python, so it adds no infrastructure. | Limited compared with Neo4j; enough at this scale. |
+| D14 | MCP (Tier 2) | Official **`mcp` Python SDK v2 (`MCPServer`; FastMCP was renamed in v2)**, read-only tools; demonstrated with MCP Inspector or Claude Desktop | Named by the company ("enterprise data connectors"). Reuses the service layer. | – |
 | D15 | Parsing | **PyMuPDF** (text by page + `find_tables`) | Fast, wheels available, no external services. | – |
 | D16 | DB driver | **psycopg 3 (binary)** + `pgvector` Python adapter, no ORM | Fewer layers. Raw SQL is needed anyway for FTS and vector queries. | – |
 | D17 | Frontend | **React + TypeScript + Vite + Tailwind CSS v4** | Polished UI quickly, no heavy component library. | – |
 | D18 | Synthetic data | Seeded **Faker**; PDFs generated with PyMuPDF | Reproducible (`SEED`), no reportlab. | Simpler layouts than real PDFs. |
 | D19 | Testing/eval | **Pytest** + our own metrics (routing accuracy, Recall@k, MRR, numeric exact-match, abstention accuracy) | Deterministic, needs no LLM judge. | RAGAS omitted (needs an LLM judge, adds cost). |
 | D20 | Python runtime | **Python 3.12** venv (`python -m venv .venv`; NOT `py`, which defaults to 3.14) | torch and other wheels are reliable on 3.12. | – |
+
+## Added during implementation
+| # | Decision | Rationale |
+|---|---|---|
+| D21 | **Single DB credential + `SET LOCAL ROLE app_reader`** instead of a second login role | Neon pooled endpoint; no extra secret. Role switch is transaction-scoped. The validator forbids `SET`/`RESET`, so a query cannot escape the role. |
+| D22 | **Templates for entity intents; LLM-first for open aggregates; templates as fallback** | Exact numbers for the most common questions, LLM flexibility for the long tail, deterministic offline behaviour. |
+| D23 | **Safety guard in the router** (DML / prompt-injection patterns → abstain before retrieval) | Cheaper and clearer than relying only on downstream validation. The validator still covers LLM-generated SQL. |
+| D24 | **Hybrid route requires an entity identifier** | Generic policy questions were over-routed to hybrid (wasted SQL). Routing accuracy rose from 85.7% to 94.6%. |
+| D25 | **Numeric grounding with derivation check** | Allows transparent calculations (4,900 × 75% = 3,675) while flagging invented figures. |
+| D26 | **Table cells rebuilt from glyph positions** | `find_tables().extract()` scrambled punctuation (`$1450000 , .`); reading per-cell glyphs fixed it. |
+| D27 | **Fail-soft LLM**: every LLM call has a deterministic fallback | A provider outage or rate limit never breaks a demo. |
 
 ## Considered and rejected
 - **ChromaDB**: not named by the company. No real keyword/hybrid search. Basic metadata filters with no joins to relational data. Would split data across two stores and weaken joint queries.

@@ -1,49 +1,41 @@
 # Project Status
 
-_Last updated: 2026-11-23 — Milestone 0 (Planning & foundation)_
+_Last updated: 2026-11-23 — end-to-end build complete (M1–M8)_
 
-## Current milestone
-**M0 — Planning & documentation foundation: DONE.** Awaiting user approval of architecture (see "Open decisions").
+## Current state
+**Working end-to-end system, verified.** 60/60 tests pass. Offline evaluation: routing 94.6%, structured
+exact-match 100%, Recall@5 1.0, abstention 100%, grounded 100%. LLM mode (Groq gpt-oss-120b) verified with spot checks
+through the UI proxy.
 
-## Completed
-- Workspace inspected. `e:\dell_project` was empty and **not a git repository**. README.md/.gitignore exist only on GitHub.
-- Toolchain checked: Python 3.12.10 ✅, Node 22.17 / npm 10.9 ✅, Git 2.53 ✅, Docker ❌, PostgreSQL/psql ❌, GPU ❌.
-- Created: `CLAUDE.md`, `docs/{PROJECT_STATUS,ARCHITECTURE,DECISIONS,PROMPT_LOG,TESTING,DEMO_GUIDE}.md`, `.env.example`.
-- Deliberately NOT created locally: `README.md`, `.gitignore`. They would conflict with the GitHub versions when the repo is connected. They will be extended after the connection.
+| # | Milestone | Status |
+|---|---|---|
+| M0 | Planning, docs foundation | ✅ |
+| M1 | Schema, read-only role, seeded data (300 students), generated PDFs (7) | ✅ |
+| M2 | Ingestion (PyMuPDF, tables, entity cards, schema catalogue) + hybrid retrieval | ✅ |
+| M3 | Templates, schema-linked LLM Text-to-SQL, sqlglot validator, read-only executor | ✅ |
+| M4 | LLM layer, router + safety guard, LangGraph pipeline, grounding, citations, API | ✅ |
+| M5 | React UI (chat, evidence, trace, upload, offline toggle) | ✅ (builds; API verified via the proxy; visual check in a browser pending by the user) |
+| M6 | Self-RAG grading, bounded retries, HyDE | ✅ |
+| M7 | Evaluation harness + golden set | ✅ |
+| M8 | MCP server (3 tools), knowledge graph | ✅ |
+| M9 | Docs, demo guide | ✅ docs updated. **Pending: user visual review, demo video, PPT** |
 
-## Decisions — RESOLVED (2026-11-23)
-Stack locked in `docs/DECISIONS.md` (D1–D20): Neon Postgres+pgvector, LangGraph orchestration, Groq primary LLM / Gemini fallback / Mock default. Tier 2 now includes Graph RAG + MCP.
+## Blockers / user actions
+1. **Git history is unrelated to GitHub** (local `main` was created without the remote commit). Fix in "Git" below before pushing.
+2. Set `LLM_PROVIDER=groq` in `.env` (currently `mock`). Add `GEMINI_API_KEY` optionally (automatic fallback).
+3. Rename `LLM_API_KEY` to `GROQ_API_KEY` in `.env` (the old name still works).
 
-## Blockers (user actions before M1)
-1. Connect the local folder to GitHub (commands below), then commit the M0 docs.
-2. Create a Neon project (free): enable pgvector, put the connection string in a local `.env` (never committed).
-3. (Optional now, needed by M9) Groq API key → `.env`.
-
-## Connecting this folder to GitHub (user runs these; Claude must not)
+## Git (the user runs these; Claude never does)
 ```powershell
-cd e:\dell_project
-git init
-git remote add origin <your-repo-url>
-git fetch origin
-git checkout -b main --track origin/main   # use 'master' if that is the default branch
+# local main has no common history with origin/main (which holds only README.md and .gitignore)
+Move-Item README.md, .gitignore ..\          # temporarily move local versions (they already contain the remote content + additions)
+git rebase origin/main                       # replays the local docs commit on top of GitHub's initial commit
+Move-Item -Force ..\README.md, ..\.gitignore .
+git branch --set-upstream-to=origin/main main
+git status                                   # .env must NOT appear
 ```
-These steps work because the new local files (CLAUDE.md, docs/, .env.example) don't clash with README.md/.gitignore on the remote.
-
-## Milestone roadmap (≈15 h budget)
-| # | Milestone | Tier | Est. | Status |
-|---|---|---|---|---|
-| M0 | Planning, docs foundation | – | 0.5h | ✅ |
-| M1 | Backend scaffold, DB schema + roles, seeded structured data, generated PDFs | 1 | 1.5h | ⏳ |
-| M2 | Ingestion (PyMuPDF, chunking, tables) + dense/FTS/RRF hybrid retrieval | 1 | 2h | |
-| M3 | Structured path: schema catalog, templates, LLM Text-to-SQL, validator, RO executor, table-to-text | 1 | 2h | |
-| M4 | LLM layer (mock + OpenAI-compatible), router, orchestrator, grounded generation, citations, abstention, `/api/ask` | 1 | 2h | |
-| ★ | **Checkpoint: end-to-end backend demo works offline (mock)** | | | |
-| M5 | Frontend: chat, citations, SQL/table view, reasoning trace, ingest page | 1 | 2.5h | |
-| M6 | Self-RAG grader + bounded retries + conditional HyDE | 2 | 1.5h | |
-| M7 | Evaluation harness (golden set, routing acc, Recall@k/MRR ablation, answer accuracy, abstention) | 2 | 1h | |
-| M8 | MCP server; lightweight knowledge graph (Graph RAG) | 2 | 1.5h | |
-| M9 | Real LLM provider hook-up, docs polish, demo script, PPT material | – | 1h | |
 
 ## Exact next steps
-1. User: answer the open decisions and connect the repo.
-2. Claude: start M1. Create `backend/` (pyproject/requirements), `backend/db/schema.sql` + `roles.sql`, `backend/data_gen/`, and extend `.gitignore` + README.
+1. The user opens the UI and reviews the visual polish. Report anything to adjust.
+2. Optional: run `eval.run_eval --provider groq` once for LLM-mode numbers (rate limits permitting).
+3. Record the demo following `docs/DEMO_GUIDE.md`. Build the PPT from README key results + ARCHITECTURE + DECISIONS.

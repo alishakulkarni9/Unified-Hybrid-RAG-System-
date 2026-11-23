@@ -221,3 +221,25 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ===== Project additions (Unified Hybrid RAG) =====
+# Secrets: only .env.example is tracked
+.env.*
+!.env.example
+*.pem
+*.key
+# Node / frontend
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+!frontend/src/lib/
+npm-debug.log*
+# Generated data & model caches (reproducible via data_gen)
+data/generated/
+.cache/
+models/
+# IDE / OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+Thumbs.db

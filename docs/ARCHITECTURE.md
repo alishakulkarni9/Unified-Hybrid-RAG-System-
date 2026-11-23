@@ -1,70 +1,48 @@
 # Architecture
 
-> Status: **approved 2026-11-23** (stack locked in DECISIONS.md). Orchestrator = LangGraph state graph. DB = Neon Postgres + pgvector. Updated as components are implemented.
->
-> Schema-mapping layer (D10): `rag.schema_docs` (embedded table/column descriptions for schema linking) and `rag.chunks` rows with `doc_type='entity_card'` (table-to-text cards carrying `source_table`/`pk` metadata).
+> Status: **implemented and verified (2026-11-23)**. Stack locked in [DECISIONS.md](DECISIONS.md).
 
-## 1. High-level view
+## 1. System overview
 
 ```
-                         ┌──────────────────────────────────────────────┐
-  React + TS (Vite) ───► │ FastAPI  /api/ask  /api/ingest  /api/health  │ ◄── MCP server (stdio)
-  chat · citations ·     └───────────────┬──────────────────────────────┘     tools: search_documents,
-  SQL table · trace                      │                                    query_university_data, ask
-                                         ▼
-                          ┌─────────────────────────────┐
-                          │  Query Orchestrator          │  (explicit typed state machine)
-                          │  1. Semantic Router          │──► route ∈ {STRUCTURED, UNSTRUCTURED, HYBRID, OUT_OF_SCOPE}
-                          └──────┬───────────────┬──────┘
-                 STRUCTURED/HYBRID│               │UNSTRUCTURED/HYBRID
-                                  ▼               ▼
-        ┌──────────────────────────────┐   ┌─────────────────────────────────┐
-        │ Structured path              │   │ Unstructured path               │
-        │ schema catalog → Text-to-SQL │   │ (HyDE on low confidence)        │
-        │ (templates | LLM)            │   │ dense (pgvector, metadata filt.)│
-        │ → sqlglot validator          │   │ + keyword (Postgres FTS)        │
-        │ → read-only executor         │   │ → Reciprocal Rank Fusion        │
-        │ → table-to-text              │   │ → top-k chunks w/ page refs     │
-        └──────────────┬───────────────┘   └────────────────┬────────────────┘
-                       └──────────────┬─────────────────────┘
-                                      ▼
-                    ┌──────────────────────────────────────┐
-                    │ Evidence Grader (Self-RAG-inspired)  │── insufficient ──► retry (rewrite / HyDE /
-                    │ relevance + coverage scoring         │                     relax filters), max 2
-                    └──────────────────┬───────────────────┘                     → else ABSTAIN
-                                       ▼
-                    ┌──────────────────────────────────────┐
-                    │ Grounded Generator (LLM or mock)     │
-                    │ → citation binding                   │
-                    │ → numeric grounding check vs SQL rows│
-                    └──────────────────┬───────────────────┘
-                                       ▼
-                    answer + citations + SQL + rows + pipeline trace
+ React + TS (Vite, :5173) ──/api proxy──► FastAPI (:8000) ◄── MCP server (stdio): ask_university,
+ chat · route badge · citations ·            │                  search_documents, query_university_data
+ evidence (SQL/table/doc scores) · trace     ▼
+                                   LangGraph state machine (app/pipeline/graph.py)
+ ┌───────┐   structured/hybrid   ┌────────────┐  hybrid   ┌──────────────┐   ┌──────────┐   ┌───────┐
+ │ route │──────────────────────►│ structured │──────────►│ unstructured │──►│ graph_ctx│──►│ grade │
+ └───┬───┘   unstructured        └─────┬──────┘ structured└──────▲───────┘   └──────────┘   └──┬────┘
+     │  ────────────────────────────────┼────────────────────────┘ ▲ retry (HyDE → relax filters, ≤2)│
+     │ out_of_scope / unsafe            └──────────────────────────┼──────────────────────────────►│
+     ▼                                                             └───────────────────────────────┤
+ ┌─────────┐                                   ┌──────────┐    ┌────────┐  ungrounded & LLM: regen once
+ │ abstain │◄──────────── no evidence ─────────│ generate │───►│ verify │──► END
+ └─────────┘                                   └──────────┘    └────────┘
 ```
 
-## 2. Data stores (single PostgreSQL instance)
+## 2. Stages
 
-| Schema / table | Purpose |
-|---|---|
-| `uni.students, courses, enrolments, grades, fee_ledger, timetable, departments, faculty, scholarships_awarded` | Structured source of truth |
-| `uni.v_*` views | The **only** objects the SQL role may read (approved surface) |
-| `rag.documents` | doc_id, title, doc_type (handbook/policy/research/notice), year, department, source path |
-| `rag.chunks` | chunk_id, doc_id, page, section, text, `embedding vector(384)`, `tsv tsvector`, metadata jsonb |
-| `kg.nodes / kg.edges` (optional M8) | Lightweight knowledge graph |
+| Stage | Module | What happens |
+|---|---|---|
+| **Route** | `routing/router.py`, `routing/entities.py` | Safety guard (DML / prompt-injection regex) → entity extraction (student IDs, course codes, departments, scholarships, faculty) → top-3-mean cosine similarity to ~50 labelled exemplars + signal boosts. If structured and unstructured scores are within 0.015 → hybrid. Hybrid requires an entity identifier. Low similarity with no entities → out_of_scope. |
+| **Structured** | `structured/*` | Entity-specific intents use **parameterised templates** (exact, LLM-free). Open/aggregate questions use **schema linking** (embedded table descriptions + foreign-key closure) → LLM SQL → **sqlglot validator** → one self-repair attempt → read-only execution. Templates are the fallback when no LLM is available or it fails. |
+| **Unstructured** | `retrieval/hybrid.py` | pgvector cosine top-3k ∪ FTS `ts_rank_cd` (OR-query of content words) top-3k → RRF (k=60) → top-k. Shared filters (`doc_type`, `dept`, `doc_ids`). A research-intent query adds a `doc_type=research` filter. |
+| **Graph RAG** | `graph_kg/knowledge_graph.py` | In-memory MultiDiGraph: department / faculty / course / programme / scholarship / document nodes. Seeds = question entities + retrieved research documents. 2-hop expansion yields facts like `Prof. Priya Raman —TEACHES→ DS510 …`. |
+| **Grade** | `pipeline/graph.py:grade` | Candidate passages are graded by the LLM critic (JSON), or by a heuristic critic (absolute floor + closeness to the best hit + keyword support). Hits with very high similarity survive an LLM veto. Decision: generate / retry (`hyde` → `relax_filters`, or `fallback_unstructured` when no SQL intent matched) / partial / abstain. |
+| **Generate** | `pipeline/prompts.py` | The evidence block is labelled `[S#]` (SQL, including the query text), `[D#]` (passage with page/section or source table), `[G1]` (graph facts). The prompt enforces citations, copying figures exactly, the policy → record → conclusion pattern, and "not verifiable" instead of guessing. Without an LLM, a deterministic extractive composer is used. Any LLM error also degrades to extractive. |
+| **Verify** | `pipeline/grounding.py` | Every number above 10 in the answer must appear in the evidence or the question, or be derivable from two evidence numbers (+, −, ×, ÷, %). Citation IDs are checked against the evidence block. Failure → one stricter regeneration. |
 
-Roles: `app_admin` (ingestion, migrations) and `app_reader` (SELECT on `uni.v_*` and `rag.*` only).
+## 3. Data model (single Neon Postgres database)
 
-## 3. Component responsibilities
+| Schema | Tables | Notes |
+|---|---|---|
+| `uni` | departments, programmes, faculty, students, courses, enrolments, fee_ledger, timetable, scholarships, scholarship_awards | Seeded from `data_gen/university.py` (the same constants render the policy PDFs, so documents and DB agree) |
+| `rag` | documents, chunks (`vector(384)` HNSW + generated `tsvector` GIN), schema_docs | chunk_type ∈ prose / table / entity_card |
+| roles | `app_reader` (NOLOGIN, SELECT on `uni.*` only, no access to `rag`) | The app assumes it per query with `SET LOCAL ROLE` |
 
-- **Ingestion**: PyMuPDF extracts text per page and detects tables (`page.find_tables()`). Structure-aware chunking splits on headings and runs ~350–500 tokens with overlap. Tables are serialised row-wise (table-to-text). Chunks are embedded with Sentence-Transformers (`bge-small-en-v1.5`, 384-d, CPU) and the tsvector is filled in.
-- **Semantic Router**: embeds the query and compares it with labelled exemplar utterances per route (cosine, centroid + max). Deterministic signals add weight: student/course ID regex, aggregation words ("how many", "total", "average"), policy vocabulary. Low margin between the top two routes → HYBRID. Optional LLM tie-breaker.
-- **Text-to-SQL**: (a) a deterministic, parameterised template library for high-frequency intents (works with the mock LLM), and (b) LLM generation from a compact schema catalog (views, columns, descriptions, sample values). Both go through the same **validator**: sqlglot AST → single SELECT, allowlisted views only, no DDL/DML, no dangerous functions, LIMIT enforced. Validation failure → one repair attempt with the error fed back → else abstain.
-- **Hybrid retrieval**: dense top-k (pgvector cosine with metadata WHERE filters) ∪ keyword top-k (`ts_rank_cd`) → RRF (k=60). Filters (doc_type, year, department) come from the router/query parser.
-- **HyDE**: when top fused score < threshold, or for abstract questions, the LLM writes a hypothetical passage, which is embedded and searched again. It is conditional, not always on (saves latency and avoids drift).
-- **Evidence Grader**: scores each evidence item for relevance (similarity + LLM/heuristic judgement) and checks coverage of the query's sub-questions. Sets a decision: answer / retry(strategy) / abstain.
-- **Generator**: the prompt contains only the graded evidence with IDs `[D1]`, `[S1]`. The model must cite them. Post-check: every cited ID exists, and every number in the answer appears in the SQL rows or the cited text; on failure, regenerate once or fall back to an extractive answer.
-- **LLM layer**: a `LLMProvider` protocol (`complete(messages, *, json_schema=None)`), with `MockProvider` (deterministic, template-based) and `OpenAICompatibleProvider` (covers Groq and Gemini through their OpenAI-compatible endpoints, using httpx). Chosen via `LLM_PROVIDER` env.
-- **MCP server**: built with the official `mcp` Python SDK (FastMCP). It exposes the same service functions as the API, read-only.
+## 4. Ingestion (`python -m app.ingestion.run`)
+PyMuPDF line-level parsing (heading = font size ≥ median + 1.5 pt) → `find_tables()` with **cell-by-cell glyph reconstruction** (preserves `$14,500.00`, `0.87`) → NFKC normalisation (ligatures) → section-aware chunks (~170 words, contextual header `title — section` embedded) + table-to-text chunks → entity cards from SQL → schema catalogue. Uploads via `POST /api/documents/upload` use the same path.
 
-## 4. Request trace (returned to UI)
-`route + scores → sub-queries → SQL (validated) + row count → retrieved chunks with dense/keyword/RRF ranks → grader verdicts → retries → final citations → latency per stage`. This is shown in the UI's "Reasoning trace" panel, which makes the system's behaviour visible to evaluators.
+## 5. API
+`POST /api/ask {question, provider?}` → `{answer, route, route_detail, abstained, partial, grounded, verification, retries, sources[], trace[], llm, total_ms}`.
+Also `GET /api/health`, `GET /api/documents`, `POST /api/documents/upload`, `GET /api/schema`, `GET /api/pipeline/mermaid` (LangGraph diagram for slides).
