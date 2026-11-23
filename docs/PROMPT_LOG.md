@@ -1,0 +1,203 @@
+# Prompt Log
+
+Real prompts given to Claude Code (Opus 5.5) during development, with their purpose and outcome. Entries are appended in order and never fabricated. Long prompts appear verbatim under "Full text".
+
+| # | Date | Milestone | Purpose | Outcome |
+|---|---|---|---|---|
+| P1 | 2026-11-23 | M0 | Define the project and its constraints (stack, quality bar, security, docs, Git rules, workflow), and ask for planning + foundation only | Workspace and Git inspected read-only (empty folder, not a repo; no Docker/Postgres). Architecture, decisions, deadline-aware roadmap and risks proposed. Created CLAUDE.md, docs/*.md and .env.example. README.md/.gitignore were left untouched to avoid clashing with the GitHub versions. Waiting for approval. |
+| P2 | 2026-11-23 | M0 | Pasted the company's tech-stack options and evaluation criteria (routing intelligence, data synthesis quality, schema mapping). Asked for a stack re-evaluation that favours the company-named technologies, why ChromaDB was not considered, and a decision for every layer before implementation | Revised stack proposal: LangGraph/LangChain adopted for orchestration, a schema-mapping layer added (schema-linking embeddings + table-to-text entity cards), Graph RAG and MCP promoted to Tier 2, ChromaDB vs pgvector vs Qdrant compared. Waiting for user decisions. |
+| P3 | 2026-11-23 | M0 | Answers to the open decisions: choose the DB hosting that gives the best UX for a recorded demo video; approve the stack but only with technologies guaranteed to work smoothly under the time limit; repo not yet connected; asked for reminders to commit at each stage | Locked Neon (managed pgvector) and the stack in DECISIONS.md (D1–D20). Deprioritised the reranker and RAGAS to Tier 3. Added the commit-reminder rule and a Python 3.12 note to CLAUDE.md. Listed the setup actions for the user. |
+
+### P3 — Full text
+```
+1. Choose which ever will keep user experience good because i might make a demo video to put a link in the ppt as there is no way i cap present my idea in person. That will only be possible if i qualify to the nest round.
+2. Yes, however I'd like you to take into consideration the time constraint to build everything end-to-end. So please involve technologies which will be guranteed to work smoothly and get implemented comfortably.
+3. Not yet. I have the repo made in github.I would like reminders from you to commit changes at stages as I would like to make commits myself.
+```
+
+---
+
+## P2 — Full text
+
+```
+Possible Technology Stack Options
+Students can select and combine any relevant tools to build their solution:
+• Core Patterns: Graph RAG, Self-RAG, Tabular RAG (Table-to-Text), Text-to-SQL
+Routing, Hybrid Search
+• AI & Architecture: Large Language Models (LLMs), Orchestration Agents
+(LangChain, LlamaIndex), Semantic Routers, Hypothetical Document
+Embeddings (HyDE) for intent alignment
+• Infrastructure & Integration: Vector Databases with Metadata Filtering (e.g.,
+pgvector, Qdrant, Pinecone), Relational DBs (e.g., PostgreSQL, MySQL), Model
+Context Protocol (MCP) for enterprise data connectors
+Evaluation Criteria
+• Routing Intelligence: The accuracy and efficiency of the system's router in
+determining whether to hit the structured database, the unstructured vector
+store, or orchestrate a joint query.
+• Data Synthesis Quality: How effectively the final LLM merges structured
+metrics (like numbers and dates) with unstructured narrative context without
+losing precision or formatting.
+• Schema Mapping: The sophistication of how structured tables are chunked,
+tagged with metadata, or translated to vector embeddings to allow seamless
+
+Consider this once again. And come back with the suggested techstack(why wasnt chroma db in the options u gave ?). In my opinion, it could be vital to make use of the technologies the company has mention in the requirements doc. It is important for me to decide on the tech stack for every part in this project before we kickstart with the actual implementation.
+```
+
+---
+
+## P1 — Full text
+
+```
+# Project: Unified Hybrid RAG for Structured and Unstructured Enterprise Intelligence
+
+I am building this project for a highly important internship selection round. The submission deadline is in around 15 hours.
+
+I want to build an ambitious, polished and technically convincing University Intelligence Assistant that can intelligently retrieve, combine and reason over:
+This project, ppt and the prompts documenation is immensely important as it decides if i qualify for the next round or not. The technology stack is very important along with its implementation. I am very close to getting my opportunity and i really want to leave no stone unturned.
+
+- Structured data: student records, fee ledgers, course enrolments, timetables and academic records.
+- Unstructured data: student handbooks, scholarship policies, research papers and university documents.
+
+The system must intelligently determine whether a question requires structured retrieval, unstructured retrieval or BOTH, coordinate the retrieval processes and generate accurate, source-grounded answers.
+
+I want genuine engineering quality, not a basic chatbot or a superficial RAG demonstration.
+
+## 1. Technology requirements
+
+The problem statement explicitly suggests:
+
+Graph RAG, Self-RAG, Tabular RAG / Table-to-Text, Text-to-SQL, Hybrid Search, LLMs, LangChain/LlamaIndex, Semantic Routers, HyDE, vector databases with metadata filtering, relational databases and MCP.
+
+Evaluate and incorporate these technologies meaningfully.
+
+My proposed stack:
+
+- Frontend: React + TypeScript + Vite.
+- Backend: Python + FastAPI.
+- Database: PostgreSQL + pgvector.
+- Embeddings: Sentence Transformers.
+- Document parsing: PyMuPDF.
+- Orchestration: LangChain.
+- Retrieval: dense vector search + BM25/keyword search + Reciprocal Rank Fusion.
+- Routing: semantic query router.
+- Structured retrieval: schema-aware, validated, read-only Text-to-SQL.
+- Tabular RAG: table-to-text and structured data interpretation.
+- Advanced retrieval: HyDE.
+- Answer verification: Self-RAG-inspired evidence evaluation and controlled retries.
+- Graph retrieval: lightweight knowledge graph for entity relationships.
+- Integration: MCP server exposing selected retrieval tools.
+- Testing: Pytest and retrieval evaluation.
+
+Critically assess this stack. Suggest better alternatives only when there is a concrete technical reason.
+
+Classify features as:
+1. Essential for a functioning product.
+2. High-value advanced capabilities.
+3. Optional extensions if time permits.
+
+Do not implement technologies merely to mention them in the PPT.
+
+## 2. Product quality requirements
+
+The final product should include:
+
+- A polished, professional frontend.
+- Document ingestion and processing.
+- Structured database ingestion.
+- Dense and keyword-based retrieval.
+- Intelligent routing between retrieval paths.
+- Hybrid retrieval and evidence fusion.
+- Safe Text-to-SQL execution.
+- Source attribution and citations.
+- Grounded answer generation.
+- Retrieval failure handling and appropriate abstention.
+- Meaningful test cases and evaluation metrics.
+
+Use realistic but fictional university sample data. Keep data generation reproducible.
+
+Security requirements:
+- SQL must be read-only and restricted to approved tables.
+- Never expose credentials or API keys.
+- Use environment variables and an .env.example.
+- Never commit secrets or local virtual environments.
+- Numerical answers must be grounded in actual database results.
+
+I have not selected an LLM API provider yet. Do not block development on this. Design a provider-independent interface with a mock/deterministic fallback so we can integrate Groq or Gemini later.
+
+## 3. Mandatory documentation and context preservation
+
+The project must remain understandable across fresh Claude Code sessions.
+
+Maintain these files:
+
+- README.md: professional overview, features, architecture, installation, execution and demo instructions.
+- CLAUDE.md: concise persistent instructions for future Claude sessions.
+- docs/PROJECT_STATUS.md: completed work, current milestone, blockers and exact next steps.
+- docs/ARCHITECTURE.md: architecture and data flow.
+- docs/DECISIONS.md: technology decisions and trade-offs.
+- docs/PROMPT_LOG.md: actual prompts used, their purpose and outcomes.
+- docs/TESTING.md: test cases, results and known issues.
+- docs/DEMO_GUIDE.md: reproducible demonstration scenarios.
+
+IMPORTANT:
+- README.md and .gitignore already exist because I created the GitHub repository with these options enabled.
+- Inspect and preserve them. Do not overwrite existing useful content.
+- Update README.md as the implementation progresses.
+- Record actual prompts and outcomes in PROMPT_LOG.md. Never fabricate them.
+- Update PROJECT_STATUS.md after every meaningful milestone.
+- Keep CLAUDE.md concise to preserve context and token usage.
+- Include exact setup, execution and testing commands.
+- At the end of each milestone, provide a concise handoff summary.
+
+## 4. GitHub rules — strictly enforced
+
+I manage Git operations personally.
+
+NEVER:
+- Run git add, commit, push, pull, merge or rebase.
+- Change Git configuration.
+- Initialize a new repository or alter its remote configuration.
+- Overwrite existing Git history.
+- Commit secrets.
+
+You may inspect Git status, remotes, branches and diffs using read-only commands. Report whether my existing local workspace is connected to the GitHub repository. If it is not, explain what I need to do without changing anything.
+
+Maintain an appropriate Python/Node .gitignore and .env.example.
+
+## 5. Efficient Claude Code workflow
+
+My Claude usage is limited, so work efficiently:
+
+- Do not repeatedly inspect the entire project.
+- Avoid unnecessary explanations and lengthy responses.
+- Do not regenerate working files unnecessarily.
+- Use focused changes and modular implementation.
+- Avoid unnecessary dependencies.
+- Do not implement multiple major milestones in one enormous change.
+- Test each meaningful component.
+- Report changed files, test results and next steps concisely.
+- Reuse the documentation and project context rather than asking me to repeat information.
+- Do not run lengthy or unnecessary commands without explaining their purpose.
+- Do not claim something works without verifying it.
+
+Work milestone by milestone and wait for my approval at major architectural checkpoints.
+
+## 6. Your first task — planning and project foundation only
+
+Before writing application code:
+
+1. Inspect the current workspace and existing README.md, .gitignore and Git configuration/status (read-only).
+2. Assess the problem statement and its evaluation criteria.
+3. Propose the final architecture and technology stack.
+4. Explain how the suggested technologies will be incorporated.
+5. Create a deadline-aware implementation plan, prioritising a working end-to-end system.
+6. Identify technical risks and practical mitigations.
+7. Create the documentation files described above, preserving existing files.
+8. Establish the persistent rules in CLAUDE.md.
+
+For each milestone, state its objective, expected deliverables, dependencies and verification method.
+
+**Do not start implementing the application yet.**
+
+Return a concise but technically substantive architecture proposal, implementation roadmap, Git status assessment and list of documentation files created. Wait for my approval before beginning application development.
+```
