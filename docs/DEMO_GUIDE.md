@@ -11,6 +11,12 @@
 4. The header should show **Database connected**, **12 documents · 117 indexed passages** and **AI: openai/gpt-oss-120b · groq**.
 5. Ask one warm-up question off camera (the first LLM call is slower). Use **New conversation** before recording.
 
+## Natural-question demo (recommended, no student IDs)
+1. "I'm a full-time second-year student with a CGPA of 3.7. Can I get the Merit Excellence Scholarship?" → *Records + policy*.
+   Inspector → Overview: "describes your own situation", "asks about rules, eligibility", closest known question type.
+2. "Is Aarav Sharma eligible for the Merit Excellence Scholarship?" → name resolved → **not eligible (overdue $1,325)**.
+3. "What is my fee balance?" → asks for the student ID instead of guessing.
+
 ## Suggested 5–6 minute flow
 | # | Ask (sidebar group) | Point out | Capability |
 |---|---|---|---|

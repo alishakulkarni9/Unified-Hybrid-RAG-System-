@@ -157,9 +157,18 @@ def missing_record_keys(sql: str, columns: list[str]) -> list[str]:
     return sorted({RECORD_KEYS[n] for n in listed if n in RECORD_KEYS and RECORD_KEYS[n] not in cols})
 
 
-def build_prompt(question: str, linked: LinkedValues, order: list[str], paths: list[str], hybrid: bool = False) -> str:
+SELF_DESCRIBED_CONTEXT = """CONTEXT: the user describes THEIR OWN situation in the question (e.g. year, programme, CGPA,
+income) and did not identify a student record. Do NOT look up or filter on any individual student. Return the
+CATALOGUE data that applies to the situation so it can be compared with the stated facts and the policy documents,
+e.g. scholarships (name, award_type, min_cgpa, annual_amount, policy_section), programmes (level, annual_tuition),
+courses (credits, level). Do not judge eligibility in SQL."""
+
+
+def build_prompt(question: str, linked: LinkedValues, order: list[str], paths: list[str], hybrid: bool = False,
+                 self_described: bool = False) -> str:
+    context = SELF_DESCRIBED_CONTEXT if hybrid and self_described else HYBRID_CONTEXT if hybrid else ""
     return (f"Today's date: {date.today().isoformat()}. Current term: '{settings.current_term}'.\n\n"
-            + (HYBRID_CONTEXT + "\n\n" if hybrid else "") +
+            + (context + "\n\n" if context else "") +
             f"SCHEMA (most relevant first):\n{describe(order)}\n\n"
             f"SUGGESTED JOIN CONDITIONS (from foreign keys):\n" + ("\n".join(f"- {p}" for p in paths) or "- (none)") +
             f"\n\nGLOSSARY:\n{glossary_text()}\n\n"
@@ -175,7 +184,7 @@ def text_to_sql(question: str, ents: Entities, llm: LLM, trace: list, hybrid: bo
     res = TextToSqlResult(ok=False, schema_tables=order, join_paths=paths, linked=linked.to_dict())
     trace.append({"step": "schema_linking", "tables": order[:6], "linked_values": [lk.hint() for lk in linked.links],
                   "ambiguous": linked.ambiguous, "join_paths": paths})
-    base = build_prompt(question, linked, order, paths, hybrid)
+    base = build_prompt(question, linked, order, paths, hybrid, self_described=not ents.student_ids)
     feedback = ""
     best: dict | None = None
     checked_empty = checked_keys = False

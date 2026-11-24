@@ -1,9 +1,9 @@
 /** Example questions shown to users. They are only shortcuts that fill the input; every answer is computed live. */
 export const EXAMPLE_GROUPS: { id: string; title: string; hint: string; items: string[] }[] = [
   { id: "records", title: "Student Records", hint: "Fees, grades, courses", items: [
-    "What is the outstanding fee balance for student HU2023-0142?",
-    "Which courses is HU2025-0088 taking this term?",
-    "Which department has the highest average attendance this term?",
+    "How many credits is Aarav Sharma taking this term?",
+    "Which department has the highest average CGPA?",
+    "Which faculty members teach a course with more than 30 students enrolled this term?",
   ] },
   { id: "policies", title: "Academic Policies", hint: "Handbook and policies", items: [
     "What percentage of tuition is refunded if I withdraw in week 3?",
@@ -11,9 +11,9 @@ export const EXAMPLE_GROUPS: { id: string; title: string; hint: string; items: s
     "What happens if my CGPA drops below 2.00?",
   ] },
   { id: "hybrid", title: "Hybrid Questions", hint: "Records checked against policy", items: [
-    "Is student HU2023-0142 eligible for the Merit Excellence Scholarship?",
-    "Does HU2025-0310 qualify for the Halvorsen Access Grant?",
-    "If student HU2025-0310 withdraws in week 2, how much of this term's tuition is refunded?",
+    "I'm a full-time second-year student with a CGPA of 3.7. Can I get the Merit Excellence Scholarship?",
+    "Is Aarav Sharma eligible for the Merit Excellence Scholarship?",
+    "Kofi Mensah wants to withdraw in week 2. How much of his tuition will be refunded?",
   ] },
   { id: "research", title: "Research and Knowledge Graph", hint: "Papers, people, courses", items: [
     "Who wrote the federated learning paper and which courses do they teach?",

@@ -24,7 +24,8 @@ export interface TraceStep { step: string; ms?: number; [k: string]: unknown }
 
 export interface AskResponse {
   question: string; answer: string; route: Route;
-  route_detail: { route: Route; scores: Record<string, number>; signals: Record<string, boolean>; reason: string };
+  route_detail: { route: Route; scores: Record<string, number>; signals: Record<string, boolean>; reason: string;
+                  nearest?: Record<string, string> | null };
   abstained: boolean; partial: boolean; grounded: boolean;
   verification: { grounded?: boolean; checked?: number; derived?: number[]; unsupported?: number[]; citations?: string[]; unknown_citations?: string[] };
   retries: number; sources: Source[]; trace: TraceStep[]; llm: string; total_ms: number;

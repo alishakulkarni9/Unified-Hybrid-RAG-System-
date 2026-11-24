@@ -10,7 +10,15 @@ cd backend
 cd ..\frontend; npm run build                                        # strict TypeScript check + production build
 ```
 
-## Test suite: 130 passed (2026-11-24, ~86 s)
+## Natural-language question intake (2026-11-24)
+`python -m eval.run_routing_natural` (no LLM): 38 student-style questions without IDs (self-described students, students
+named instead of IDs, "my …" requests, policy, records, out-of-scope). **Before 28/38 (73.7%) → after 37/38 (97.4%)**;
+"ask for the student ID" detected 3/3. Original golden routing unchanged at 35/37 (94.6%). Remaining miss: N20
+"How many credits can a student take in one term?" → structured (left as an honest miss; not tuned on the test set).
+Live (gpt-oss-20b): self-described Merit question → hybrid, catalogue SQL + policy, criteria table; "Is Aarav Sharma
+eligible…" → name resolved to HU2023-0142 → not eligible (overdue $1,325), 5 s.
+
+## Test suite: 145 passed (2026-11-24, ~62 s)
 Latest addition: `test_hybrid_always_has_complete_record_even_if_llm_sql_is_partial` (regression for the live "cannot verify overdue"
 answer). Live check on gpt-oss-20b: the Merit eligibility question answered **not eligible (overdue $1,325)** in 3/3 consecutive runs.
 

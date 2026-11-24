@@ -72,6 +72,17 @@ function Overview({ r }: { r: AskResponse }) {
   const max = Math.max(0.001, ...scores.map(([, s]) => s));
   const ents = Object.entries(r.entities ?? {}).filter(([, v]) => v.length);
   const gen = generationLabel(r.generation_mode);
+  const sg = r.route_detail.signals ?? {};
+  const detected = [
+    sg.student_named && "mentions a student by name",
+    sg.entity_id && !sg.student_named && "mentions a student or course ID",
+    sg.self_described && "describes your own situation (year, grades, income…)",
+    sg.needs_identity && "asks for your personal records",
+    sg.policy_terms && "asks about rules, eligibility or a policy",
+    sg.record_terms && "asks about records (fees, grades, enrolment…)",
+    sg.aggregation && "asks for a count, average or ranking",
+    sg.unsafe_request && "unsafe request: blocked",
+  ].filter(Boolean) as string[];
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -86,6 +97,15 @@ function Overview({ r }: { r: AskResponse }) {
             </div>
           </div>
         ))}
+        {detected.length > 0 && (
+          <div className="mt-3">
+            <div className="mb-1 text-[12px] text-slate-500">What the assistant noticed in your question:</div>
+            <div className="flex flex-wrap gap-1.5">{detected.map((d) => <Pill key={d} tone="slate">{d}</Pill>)}</div>
+          </div>
+        )}
+        {r.route_detail.nearest?.[r.route] && (
+          <p className="mt-3 text-[12px] text-slate-500">Closest known question type: <i className="text-slate-700">“{r.route_detail.nearest[r.route]}”</i></p>
+        )}
         {ents.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5">
             {ents.map(([k, vals]) => vals.map((x) => <Pill key={k + x} tone="blue">{k.replace(/_/g, " ").replace(/s$/, "")}: {x}</Pill>))}

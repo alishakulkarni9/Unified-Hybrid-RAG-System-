@@ -21,7 +21,7 @@ from ..graph_kg.knowledge_graph import graph_facts
 from ..llm.provider import LLM, get_llm
 from ..retrieval.hybrid import Hit, hybrid_search, keyword_query
 from ..routing.entities import Entities, extract
-from ..routing.router import get_router
+from ..routing.router import analyze
 from ..structured.service import SqlEvidence, resolve_students, retrieve_structured
 from .grounding import check_grounding
 from .prompts import ANSWER_SYSTEM, GRADE_SYSTEM, HYDE_SYSTEM
@@ -47,6 +47,8 @@ class State(TypedDict, total=False):
     regenerated: bool
     abstain_reason: str
     missing_students: list[str]
+    ambiguous: list[str]
+    identity_needed: str
     trace: Annotated[list, operator.add]
 
 
@@ -58,9 +60,9 @@ def _t(step: str, t0: float, **kw) -> list[dict]:
 def make_nodes(llm: LLM):
     def route(s: State) -> dict:
         t0 = time.perf_counter()
-        ents = extract(s["question"])
-        d = get_router().route(s["question"], ents)
+        ents, d, ambiguous = analyze(s["question"])   # entities + student-name resolution + routing
         return {"ents": ents, "route": d.to_dict(), "attempt": 0, "sql": [], "hits": [], "relevant": [],
+                "ambiguous": ambiguous,
                 "trace": _t("route", t0, route=d.route, scores=d.scores, signals=d.signals, reason=d.reason,
                             entities=ents.__dict__)}
 
@@ -72,6 +74,14 @@ def make_nodes(llm: LLM):
         tr.append({"step": "entity_resolution", "student_ids": s["ents"].student_ids, "found": found, "missing": missing})
         if missing:
             return {"sql": [], "missing_students": missing, "trace": tr}
+        sig = s["route"].get("signals", {})
+        if not s["ents"].student_ids and (sig.get("needs_identity") or s.get("ambiguous")):
+            # personal records requested, but WHO is unknown or ambiguous: ask instead of guessing
+            msg = ("Several students match that name: " + "; ".join(s["ambiguous"]) + ". Please give the student ID."
+                   if s.get("ambiguous") else
+                   "I need to know which student you are to look up personal records. Please include your student ID "
+                   "(for example HU2023-0142) or your full name.")
+            return {"sql": [], "identity_needed": msg, "trace": tr + [{"step": "identity_needed"}]}
         ev = retrieve_structured(s["question"], s["ents"], llm, tr, hybrid=s["route"]["route"] == "hybrid")
         return {"sql": ev, "trace": tr + _t("structured_retrieval", t0, results=[
             {"id": e.id, "source": e.source, "intent": e.intent, "rows": e.row_count} for e in ev])}
@@ -114,6 +124,9 @@ def make_nodes(llm: LLM):
             return {"decision": "abstain", "relevant": [],
                     "abstain_reason": f"No student record exists for {ids}. Please check the student ID.",
                     "trace": _t("evidence_grading", t0, decision="abstain", reason="unknown student ID")}
+        if s.get("identity_needed"):
+            return {"decision": "abstain", "relevant": [], "abstain_reason": s["identity_needed"],
+                    "trace": _t("evidence_grading", t0, decision="abstain", reason="student identity needed")}
         hits = s.get("hits", [])
         th = settings.relevance_threshold
         cand = [h for h in hits if (h.dense_sim or 0) >= th - 0.08 or h.kw_rank]
@@ -309,7 +322,8 @@ def build_graph(llm: LLM | None = None):
     g.add_conditional_edges("route", lambda s: {"structured": "structured", "hybrid": "structured",
                                                 "unstructured": "unstructured"}.get(s["route"]["route"], "abstain"),
                             ["structured", "unstructured", "abstain"])
-    g.add_conditional_edges("structured", lambda s: "unstructured" if s["route"]["route"] == "hybrid" and not s.get("missing_students") else "grade",
+    g.add_conditional_edges("structured", lambda s: "unstructured" if s["route"]["route"] == "hybrid" and not s.get("missing_students")
+                            and not s.get("identity_needed") else "grade",
                             ["unstructured", "grade"])
     g.add_edge("unstructured", "graph_ctx")
     g.add_edge("graph_ctx", "grade")
