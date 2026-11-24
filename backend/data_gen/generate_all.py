@@ -26,6 +26,7 @@ def main() -> None:
                 pk = structured.TABLE_COLUMNS[t][0]
                 cur.execute(f"SELECT setval(pg_get_serial_sequence('uni.{t}', '{pk}'), (SELECT max({pk}) FROM uni.{t}))")
             counts = {t: cur.execute(f"SELECT count(*) FROM uni.{t}").fetchone()[0] for t in structured.LOAD_ORDER}
+        conn.execute((BACKEND_DIR / "db" / "views.sql").read_text(encoding="utf-8"))  # governed semantic views
     print("Loaded rows:", counts)
     docs = documents.generate(DOCS_DIR)
     print("Generated PDFs:", Counter(d["doc_type"] for d in docs), "->", DOCS_DIR)

@@ -29,6 +29,10 @@ async def lifespan(_: FastAPI):
         query("SELECT 1")
         get_router()
         get_graph()
+        from ..structured.schema_context import get_schema
+        from ..structured.value_linking import _catalogue
+        get_schema()      # Text-to-SQL schema context (catalogue, FKs, value samples)
+        _catalogue()      # value-linking catalogue
         log.info("Warm-up complete in %.1fs (LLM: %s)", time.time() - t0, get_llm().name)
     except Exception as e:  # keep the API up; /api/health reports the problem
         log.error("Warm-up failed: %s", e)

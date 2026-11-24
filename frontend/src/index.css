@@ -6,29 +6,53 @@
 }
 
 html, body, #root { height: 100%; }
-body { background: #ffffff; color: #0f172a; -webkit-font-smoothing: antialiased; }
+body { background: #ffffff; color: var(--color-slate-900); -webkit-font-smoothing: antialiased; }
 
-/* Answer typography */
-.answer { font-size: 0.95rem; line-height: 1.7; color: #1e293b; }
+/* Answer typography (colours come from the palette so the dark theme applies automatically) */
+.answer { font-size: 0.95rem; line-height: 1.7; color: var(--color-slate-800); }
 .answer > *:first-child { margin-top: 0; }
 .answer p { margin: 0.5rem 0; }
 .answer ul, .answer ol { margin: 0.4rem 0 0.6rem 1.25rem; }
 .answer ul { list-style: disc; }
 .answer ol { list-style: decimal; }
 .answer li { margin: 0.2rem 0; }
-.answer li::marker { color: #94a3b8; }
-.answer strong { color: #0f172a; font-weight: 600; }
+.answer li::marker { color: var(--color-slate-400); }
+.answer strong { color: var(--color-slate-900); font-weight: 600; }
 .answer h1, .answer h2, .answer h3 { font-size: 1rem; font-weight: 600; margin: 0.9rem 0 0.35rem; }
-.answer blockquote { border-left: 3px solid #bfdbfe; background: #f8fafc; margin: 0.6rem 0; padding: 0.4rem 0.9rem; color: #334155; border-radius: 0 8px 8px 0; }
+.answer blockquote { border-left: 3px solid var(--color-blue-200); background: var(--color-slate-50); margin: 0.6rem 0; padding: 0.4rem 0.9rem; color: var(--color-slate-700); border-radius: 0 8px 8px 0; }
 .answer blockquote p { margin: 0.2rem 0; }
 .answer table { border-collapse: separate; border-spacing: 0; margin: 0.75rem 0; font-size: 0.86rem; width: 100%;
-  border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; }
-.answer th { background: #f8fafc; text-align: left; font-weight: 600; color: #475569; font-size: 0.78rem; }
-.answer th, .answer td { padding: 0.5rem 0.75rem; border-bottom: 1px solid #eef2f6; vertical-align: top; }
+  border: 1px solid var(--color-slate-200); border-radius: 10px; overflow: hidden; }
+.answer th { background: var(--color-slate-50); text-align: left; font-weight: 600; color: var(--color-slate-600); font-size: 0.78rem; }
+.answer th, .answer td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--color-slate-100); vertical-align: top; }
 .answer tr:last-child td { border-bottom: none; }
-.answer code { background: #f1f5f9; padding: 0.05rem 0.3rem; border-radius: 4px; font-size: 0.85em; }
-.answer em { color: #64748b; }
+.answer code { background: var(--color-slate-100); padding: 0.05rem 0.3rem; border-radius: 4px; font-size: 0.85em; }
+.answer em { color: var(--color-slate-500); }
 
 .scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
-.scroll-thin::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 8px; }
-.scroll-thin::-webkit-scrollbar-thumb:hover { background: #cbd5e1; }
+.scroll-thin::-webkit-scrollbar-thumb { background: var(--color-slate-200); border-radius: 8px; }
+.scroll-thin::-webkit-scrollbar-thumb:hover { background: var(--color-slate-300); }
+
+/* ---------------- Dark theme ----------------
+   Tailwind v4 utilities read the palette from CSS variables, so remapping the scales under html.dark themes every
+   component without per-element dark: variants. Light surfaces (bg-white) are overridden directly because
+   --color-white is also used for text on blue buttons. Unlayered rules win over Tailwind's layered utilities. */
+html.dark {
+  --color-slate-50: #131c2e;  --color-slate-100: #1c2639; --color-slate-200: #273449; --color-slate-300: #3b4a61;
+  --color-slate-400: #7c8aa0; --color-slate-500: #94a3b8; --color-slate-600: #b4c0d0; --color-slate-700: #cbd5e1;
+  --color-slate-800: #e2e8f0; --color-slate-900: #f1f5f9;
+  --color-blue-50: #15223d;   --color-blue-100: #1b2d52;  --color-blue-200: #24406f;  --color-blue-300: #3b5fa8;
+  --color-blue-400: #60a5fa;  --color-blue-600: #3b82f6;  --color-blue-700: #93c5fd;  --color-blue-800: #bfdbfe;
+  --color-rose-50: #2a1218;   --color-rose-100: #3b1620;  --color-rose-200: #5b1f2c;  --color-rose-300: #9f3a4c;
+  --color-rose-600: #fb7185;  --color-rose-700: #fda4af;
+  --color-emerald-50: #0f2a20; --color-emerald-600: #34d399; --color-emerald-700: #6ee7b7;
+  --color-amber-50: #2b2110;  --color-amber-700: #fcd34d;  --color-amber-800: #fde68a;
+  --color-indigo-50: #1e1b4b; --color-indigo-700: #a5b4fc;
+  --color-sky-50: #0c2533;    --color-sky-800: #bae6fd;
+}
+html.dark body { background: #0b1220; }
+html.dark .bg-white { background-color: #0f172a; }
+html.dark pre.bg-slate-900 { background-color: #070b14; color: #e2e8f0; }   /* SQL blocks stay dark */
+html.dark .answer pre, html.dark pre { color-scheme: dark; }
+html.dark .hover\:bg-blue-700:hover { background-color: #2563eb; }                  /* keep white-on-blue buttons legible */
+html.dark .bg-slate-900\/20 { background-color: rgb(0 0 0 / 0.55); }                 /* mobile sidebar backdrop */

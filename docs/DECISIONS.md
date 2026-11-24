@@ -50,6 +50,23 @@ All decisions below were **APPROVED by the user on 2026-11-23** (prompts P2/P3).
 | D34 | **Isolated RNG (`rng2`) for data additions** | Fixes data gaps without changing any previously seeded value used in docs/tests |
 | D35 | **Dataset institution name kept; product rebranded** | The UI, API title, MCP name and prompts say "University Intelligence Assistant". Regenerating the fictional documents and scholarship names ("Halvorsen Access Grant") would change tested data for no functional gain. |
 
+## Added in the Text-to-SQL upgrade (Milestone B, 2026-11-23)
+| # | Decision | Rationale |
+|---|---|---|
+| D36 | **Dynamic LLM Text-to-SQL is the primary structured path when an LLM is configured**; templates only offline (mock) or as a labelled fail-soft fallback (`template_fallback`) | Templates intercepted ID questions they could not answer ("higher CGPA than HU2023-0142" returned one profile row). Measured on 32 unseen questions (TESTING.md). |
+| D37 | **Schema context read from the live catalogue** (columns, types, PK/FK from `pg_constraint`, low-cardinality values) + **join paths** via a Steiner tree over the FK graph (networkx) | No hand-maintained FK map (old `FK_CLOSURE` removed); filters use real values (`'CSE'`, `'probation'`). |
+| D38 | **Value linking before generation** (names / titles / IDs → exact keys; ambiguous names reported, never guessed) | Deterministic name→ID resolution (a known gap); matching is in Python over catalogues, so question text never reaches SQL. |
+| D39 | **Business glossary + two governed views** (`v_student_fee_status`, `v_student_current_load`, `db/views.sql`) | The same concept was computed differently across questions (avg CGPA 3.09 vs 3.02; balance per-term vs all-terms). Views define metrics once; the LLM still writes all filtering/joining/ranking SQL. |
+| D40 | **JSON plan output** `{intent, tables, assumptions, sql}`; assumptions shown in the evidence and inspector | Interpretive choices (term, population, ties) become visible instead of silent. |
+| D41 | **Validator v2**: column existence via sqlglot `qualify` + **EXPLAIN cost guard** (`SQL_MAX_PLAN_COST`, cost measured below the enforced LIMIT) | Hallucinated columns rejected with a precise message before execution; runaway joins (cartesian cost ≈ 19M vs ≈ 100 for normal queries) never run. |
+| D42 | **Bounded self-correction** (≤ `SQL_MAX_REPAIRS`=2): validator error, DB error, empty result (model may confirm), missing record keys | Adapted from RAGFlow's error / missing-source-column repair flows and the SQL+RAG agent's empty-result retry. Raw LLM output is never executed unvalidated. |
+| D43 | **SQL returns facts, never eligibility verdicts**; hybrid route adds a "facts a policy could test" context | With templates demoted, the model once computed `eligible = TRUE` from `min_cgpa` alone, ignoring the overdue-balance rule in the policy PDF. |
+| D44 | **Record guard uses the AST** (outer-query student filter only) for LLM SQL | Comparison queries legitimately return other students; single-record queries are still trimmed. |
+| D45 | `household_income` stays queryable (prompt rule: only for income / need-based awards) | Needed for the Access Grant criterion; the data is fictional. |
+| D47 | **Hybrid questions about a named student always include the complete record sheet** (`service.RECORD_SQL` over students + governed views; parameterised; income only for need-based questions) **plus** the LLM SQL | A live run on gpt-oss-20b produced SQL with CGPA but no fee columns, so the verdict became "cannot verify overdue". Record retrieval must be complete and deterministic for policy checks; the LLM SQL still answers the question-specific part. Verified 3/3 identical verdicts afterwards. |
+| D48 | **UI shows plain language only** (no model/provider names, similarity/RRF scores, plan costs); history of past conversations kept read-only in the browser (localStorage) | User request: end users see what was used (records, documents, steps), not the internals. Technical detail remains in the API response and the docs. |
+| D46 | No code reused from the reference repositories | RAGFlow (Apache-2.0) is now a Go service on Elasticsearch/Infinity; SQL+RAG agent has no licence and executes unvalidated SQL. Ideas adapted, cited above. |
+
 ## Considered and rejected
 - **ChromaDB**: not named by the company. No real keyword/hybrid search. Basic metadata filters with no joins to relational data. Would split data across two stores and weaken joint queries.
 - **Qdrant**: named and strong, but would add a second store alongside Postgres. Kept as a fallback only if Postgres hosting fails.

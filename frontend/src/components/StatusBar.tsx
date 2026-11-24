@@ -20,22 +20,22 @@ export function StatusBar({ health, error, forceOffline, onToggleOffline }: {
   const aiAvailable = llm?.mode === "llm";
   const aiView = !health ? null
     : forceOffline ? { tone: "amber" as const, text: "Offline mode (forced)" }
-    : aiAvailable ? { tone: "blue" as const, text: `AI: ${llm?.model} · ${llm?.provider}` }
-    : { tone: "amber" as const, text: "Offline mode · no LLM configured" };
+    : aiAvailable ? { tone: "blue" as const, text: "AI assistant on" }
+    : { tone: "amber" as const, text: "Offline mode" };
 
+  // End users see plain status only; model / provider details stay on the server (/api/health).
   return (
     <div className="flex flex-wrap items-center justify-end gap-1.5">
-      <span className={item} title={db?.latency_ms ? `query latency ${db.latency_ms} ms · ${db.students} student records` : db?.error}>
+      <span className={item} title={db?.students ? `${db.students} student records` : undefined}>
         <Dot tone={dbView.tone} />{dbView.text}
       </span>
-      {idxView && <span className={`${item} hidden md:inline-flex`} title={idx?.embedding_model}><Dot tone={idxView.tone} />{idxView.text}</span>}
+      {idxView && <span className={`${item} hidden md:inline-flex`}><Dot tone={idxView.tone} />{idxView.text}</span>}
       {aiView && (
         <button onClick={onToggleOffline} disabled={!aiAvailable}
-          title={aiAvailable ? "Click to switch between the AI model and the deterministic offline mode"
-            : "No LLM provider is configured on the server; answers quote evidence directly"}
+          title={aiAvailable ? "Click to switch between AI answers and offline mode (answers quote the evidence directly)"
+            : "AI answers are unavailable; answers quote the evidence directly"}
           className={`${item} transition enabled:hover:border-blue-300`}>
           <Dot tone={aiView.tone} />{aiView.text}
-          {llm?.fallback && !forceOffline && <span className="hidden text-slate-400 lg:inline">· fallback {llm.fallback.split(":")[0]}</span>}
         </button>
       )}
     </div>

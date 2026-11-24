@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, CircleAlert, Database, FileText, GitBranch, MinusCircle, XCircle } from "lucide-react";
 import type { AskResponse, DocSource, SqlSource, TraceStep } from "../types";
 import { Pill, ROUTE_META, generationLabel, intentLabel } from "./ui";
@@ -15,7 +15,7 @@ export function Inspector({ r, focus }: { r: AskResponse; focus?: { id: string; 
     ["records", `Database (${sql.length})`],
     ["documents", `Documents (${docs.length})`],
     ...(hasGraph ? [["graph", "Graph"] as [Tab, string]] : []),
-    ["trace", `Trace (${r.trace.length})`],
+    ["trace", "Steps"],
   ];
   const [tab, setTab] = useState<Tab>("overview");
   useEffect(() => {
@@ -59,7 +59,11 @@ function Check({ ok, title, detail }: { ok: boolean | null; title: string; detai
 function Overview({ r }: { r: AskResponse }) {
   const step = (name: string) => r.trace.filter((t) => t.step === name);
   const res = step("entity_resolution")[0];
-  const validations = step("sql_validation");
+  const attempts = step("sql_attempt");
+  const okOutcomes = ["ok", "confirmed", "empty_result", "missing_record_keys"];
+  const sql = r.sources.filter((s): s is SqlSource => s.type === "sql");
+  const sqlSrc = sql[0];
+  const aiSql = sql.some((s) => s.origin === "llm");
   const grades = step("evidence_grading");
   const lastGrade = grades[grades.length - 1];
   const retrievals = step("hybrid_retrieval");
@@ -73,14 +77,13 @@ function Overview({ r }: { r: AskResponse }) {
     <div className="grid gap-4 lg:grid-cols-2">
       <section className="rounded-lg border border-slate-200 bg-white p-4">
         <h4 className="mb-1 text-[13px] font-semibold text-slate-800">Query classification</h4>
-        <p className="mb-3 text-[12.5px] text-slate-500">{ROUTE_META[r.route].tech} — {r.route_detail.reason}</p>
+        <p className="mb-3 text-[12.5px] text-slate-500">Answered from: <b className="font-medium text-slate-700">{ROUTE_META[r.route].label}</b>. How closely the question matched each source:</p>
         {scores.map(([k, s]) => (
           <div key={k} className="mb-1.5 flex items-center gap-2 text-[12px]">
             <span className="w-28 text-slate-600">{ROUTE_META[k as keyof typeof ROUTE_META]?.label ?? k}</span>
             <div className="h-1.5 flex-1 rounded-full bg-slate-100">
               <div className={`h-1.5 rounded-full ${k === r.route ? "bg-blue-600" : "bg-slate-300"}`} style={{ width: `${Math.max(3, (s / max) * 100)}%` }} />
             </div>
-            <span className="w-11 text-right font-mono text-[11px] text-slate-500">{s.toFixed(3)}</span>
           </div>
         ))}
         {ents.length > 0 && (
@@ -94,19 +97,21 @@ function Overview({ r }: { r: AskResponse }) {
         <ul className="divide-y divide-slate-100">
           {res && <Check ok={!(res.missing as string[]).length} title="Student ID resolution"
             detail={`found: ${(res.found as string[]).join(", ") || "—"}${(res.missing as string[]).length ? ` · not found: ${(res.missing as string[]).join(", ")}` : ""}`} />}
-          {r.sources.some((s) => s.type === "sql") && (
-            <Check ok={validations.length ? validations[validations.length - 1].ok as boolean : true} title="SQL safety"
-              detail={validations.length ? `LLM-generated SQL validated (${validations.length} attempt${validations.length > 1 ? "s" : ""}); executed read-only`
-                : "Parameterised query template; executed under the read-only role"} />)}
-          {retrievals.length > 0 && <Check ok={true} title="Document retrieval"
-            detail={retrievals.map((t) => `${t.strategy}: ${t.candidates} candidates, best similarity ${(t.max_dense_sim as number)?.toFixed(3)}`).join(" → ")} />}
-          {lastGrade && <Check ok={lastGrade.decision !== "abstain"} title="Evidence grading"
-            detail={`${lastGrade.method ?? "rule"} · ${lastGrade.relevant ?? 0} of ${lastGrade.candidates ?? 0} passages relevant · decision: ${lastGrade.decision}${r.retries ? ` · ${r.retries} retr${r.retries > 1 ? "ies" : "y"}` : ""}`} />}
+          {sqlSrc && (
+            <Check ok={!aiSql || okOutcomes.includes(String(attempts[attempts.length - 1]?.outcome))} title="Database lookup"
+              detail={[sql.some((s) => s.origin === "record") && "complete student record retrieved",
+                aiSql && `query written by the AI from your question, safety-checked and run read-only${attempts.length > 1 ? ` (self-corrected, ${attempts.length} attempts)` : ""}`,
+                sql.some((s) => s.origin === "template_fallback") && "standard query used (AI temporarily unavailable)",
+                sql.some((s) => s.origin === "template") && "standard read-only query (offline mode)"].filter(Boolean).join(" · ")} />)}
+          {retrievals.length > 0 && <Check ok={true} title="Document search"
+            detail={`searched the university documents by meaning and keywords${retrievals.length > 1 ? ` (${retrievals.length} attempts)` : ""}`} />}
+          {lastGrade && <Check ok={lastGrade.decision !== "abstain"} title="Evidence check"
+            detail={`${lastGrade.relevant ?? 0} of ${lastGrade.candidates ?? 0} passages judged relevant${lastGrade.decision === "abstain" ? " · not enough evidence to answer" : ""}`} />}
           {!r.abstained && <Check ok={v.grounded ?? true} title="Figures verified against evidence"
             detail={`${v.checked ?? 0} figure(s) checked${v.derived?.length ? ` · calculated: ${v.derived.join(", ")}` : ""}${v.unsupported?.length ? ` · unsupported: ${v.unsupported.join(", ")}` : ""}`} />}
           {!r.abstained && <Check ok={!(v.unknown_citations?.length)} title="Citations valid"
             detail={v.citations?.length ? `cites ${v.citations.join(", ")}` : "no citations in answer"} />}
-          <Check ok={null} title="Answer generation" detail={`${gen.text} · ${r.llm === "mock" ? "no LLM" : r.llm} · ${(r.total_ms / 1000).toFixed(1)} s`} />
+          <Check ok={null} title="Answer" detail={`${gen.text} · ${(r.total_ms / 1000).toFixed(1)} s`} />
         </ul>
       </section>
     </div>
@@ -128,10 +133,13 @@ function Records({ sql, trace, focus }: { sql: SqlSource[]; trace: TraceStep[]; 
             <span className="font-mono text-[11px] font-semibold text-blue-700">{s.id}</span>
             <Database size={14} className="text-slate-400" />
             <span className="text-[13px] font-semibold text-slate-800">{intentLabel(s.intent)}</span>
-            <Pill tone={s.origin === "llm" ? "blue" : "slate"}>{s.origin === "llm" ? "LLM Text-to-SQL · validated" : "parameterised template"}</Pill>
+            <Pill tone={s.origin === "llm" ? "blue" : s.origin === "template_fallback" ? "amber" : "slate"}>
+              {s.origin === "llm" ? "written by the AI · safety-checked" : s.origin === "record" ? "complete student record"
+                : s.origin === "template_fallback" ? "standard query (AI unavailable)" : "standard query"}</Pill>
             <Pill>{s.row_count} row{s.row_count === 1 ? "" : "s"}</Pill>
             {s.cited && <Pill tone="green">cited</Pill>}
           </div>
+          {s.origin === "llm" && <SqlProvenance s={s} />}
           <pre className="scroll-thin mb-3 max-h-44 overflow-auto rounded-md bg-slate-900 p-3 font-mono text-[11px] leading-relaxed text-slate-100">{s.sql}</pre>
           <div className="scroll-thin max-h-60 overflow-auto rounded-md border border-slate-200">
             <table className="w-full text-[12px]">
@@ -143,6 +151,49 @@ function Records({ sql, trace, focus }: { sql: SqlSource[]; trace: TraceStep[]; 
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+const OUTCOME: Record<string, { label: string; tone: "green" | "amber" | "red" | "slate" }> = {
+  ok: { label: "executed", tone: "green" }, confirmed: { label: "model confirmed result", tone: "green" },
+  validation_error: { label: "rejected by validator", tone: "red" }, db_error: { label: "database error", tone: "red" },
+  cost_rejected: { label: "plan too expensive", tone: "red" }, empty_result: { label: "0 rows: re-checked", tone: "amber" },
+  missing_record_keys: { label: "missing record keys: repaired", tone: "amber" }, cannot_answer: { label: "schema cannot answer", tone: "slate" },
+  llm_error: { label: "AI service error", tone: "red" },
+};
+
+function SqlProvenance({ s }: { s: SqlSource }) {
+  const links = s.linked?.links ?? [];
+  return (
+    <div className="mb-3 space-y-2 text-[12px]">
+      {(links.length > 0 || (s.linked?.ambiguous.length ?? 0) > 0) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-slate-500">Resolved values:</span>
+          {links.map((l) => <Pill key={l.table + l.value} tone="blue">{l.mention} → {l.table}.{l.column} = {l.value}</Pill>)}
+          {s.linked?.ambiguous.map((a) => <Pill key={a} tone="amber">{a}</Pill>)}
+        </div>
+      )}
+      {(s.tables?.length ?? 0) > 0 && <div className="text-slate-600"><span className="text-slate-500">Tables: </span>{s.tables!.join(", ")}</div>}
+      {(s.assumptions?.length ?? 0) > 0 && (
+        <div><span className="text-slate-500">Assumptions stated by the model:</span>
+          <ul className="ml-4 list-disc text-slate-600">{s.assumptions!.map((a, i) => <li key={i}>{a}</li>)}</ul></div>
+      )}
+      {(s.attempts?.length ?? 0) > 0 && (
+        <div><span className="text-slate-500">Generation attempts (validate → cost check → execute → self-correct):</span>
+          <ol className="mt-1 space-y-1">{s.attempts!.map((a) => {
+            const o = OUTCOME[a.outcome] ?? { label: a.outcome, tone: "slate" as const };
+            return (
+              <li key={a.attempt} className="flex flex-wrap items-center gap-1.5">
+                <span className="font-mono text-[11px] text-slate-400">#{a.attempt}</span>
+                <Pill tone={o.tone}>{o.label}</Pill>
+                {a.rows != null && <span className="text-slate-500">{a.rows} rows</span>}
+                {a.ms != null && <span className="font-mono text-[11px] text-slate-400">{Math.round(a.ms)} ms</span>}
+                {a.error && <span className="break-all text-slate-500">{a.error}</span>}
+              </li>
+            );
+          })}</ol></div>
+      )}
     </div>
   );
 }
@@ -171,32 +222,13 @@ function Documents({ docs, trace, focus }: { docs: DocSource[]; trace: TraceStep
             </div>
             <p className="mb-3 whitespace-pre-line text-[12.5px] leading-relaxed text-slate-600">{s.content}</p>
             <div className="flex flex-wrap gap-1.5">
-              <Pill tone="blue" title="pgvector cosine similarity">Dense {s.scores.dense_rank ? `rank ${s.scores.dense_rank} · sim ${s.scores.dense_sim?.toFixed(3)}` : "not retrieved"}</Pill>
-              <Pill tone="amber" title="Postgres full-text search rank">Keyword {s.scores.kw_rank ? `rank ${s.scores.kw_rank}` : "not retrieved"}</Pill>
-              <Pill title="Reciprocal Rank Fusion score (k=60)">RRF {s.scores.rrf.toFixed(4)}</Pill>
+              {s.scores.dense_rank != null && <Pill tone="blue">matched by meaning (#{s.scores.dense_rank})</Pill>}
+              {s.scores.kw_rank != null && <Pill tone="amber">matched by keywords (#{s.scores.kw_rank})</Pill>}
             </div>
           </div>
         );
       })}
-      {attempts.length > 0 && (
-        <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <h4 className="mb-2 text-[13px] font-semibold text-slate-800">Top retrieval candidates (before grading)</h4>
-          {attempts.map((a, i) => (
-            <div key={i} className="mb-3 last:mb-0">
-              <div className="mb-1 text-[12px] text-slate-500">Attempt {i + 1}: <b>{String(a.strategy)}</b>
-                {a.rewritten_query ? ` · rewritten query “${String(a.rewritten_query)}”` : ""}{a.hyde_passage ? " · HyDE passage used" : ""}
-                {Object.keys((a.filters as object) ?? {}).length ? ` · filters ${JSON.stringify(a.filters)}` : ""}</div>
-              <table className="w-full text-[11.5px]">
-                <thead><tr className="text-left text-slate-500"><th className="py-1 font-medium">Chunk</th><th className="font-medium">Dense</th><th className="font-medium">Keyword</th><th className="font-medium">Similarity</th><th className="font-medium">RRF</th></tr></thead>
-                <tbody>{(a.top as { chunk: string; dense: number | null; kw: number | null; sim: number | null; rrf: number }[]).map((c) => (
-                  <tr key={c.chunk} className="border-t border-slate-100 text-slate-600">
-                    <td className="py-1 font-mono">{c.chunk}</td><td>{c.dense ?? "—"}</td><td>{c.kw ?? "—"}</td><td>{c.sim?.toFixed(3) ?? "—"}</td><td>{c.rrf.toFixed(4)}</td>
-                  </tr>))}</tbody>
-              </table>
-            </div>
-          ))}
-        </div>
-      )}
+      {attempts.length > 1 && <p className="text-[12px] text-slate-500">The first search was not conclusive, so the search was repeated with a broader query ({attempts.length} searches in total).</p>}
     </div>
   );
 }
@@ -206,11 +238,10 @@ function Graph({ g }: { g: NonNullable<AskResponse["graph"]> }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
       <div className="mb-2 flex flex-wrap items-center gap-2 text-[13px]">
-        <span className="font-semibold text-slate-800">Knowledge graph expansion</span>
-        <Pill tone={g.used_as_evidence ? "green" : "slate"}>{g.used_as_evidence ? "used as evidence" : "not relevant · not used"}</Pill>
-        <Pill>{g.nodes} nodes · {g.edges} edges</Pill>
+        <span className="font-semibold text-slate-800">Related people, courses and documents</span>
+        <Pill tone={g.used_as_evidence ? "green" : "slate"}>{g.used_as_evidence ? "used in the answer" : "not relevant · not used"}</Pill>
       </div>
-      <p className="mb-2 text-[12px] text-slate-500">Seeds: {g.seeds.join(", ") || "—"}</p>
+      <p className="mb-2 text-[12px] text-slate-500">Starting from: {g.seeds.join(", ") || "—"}</p>
       <ul className="space-y-1.5 text-[12.5px] text-slate-700">
         {g.facts.map((f, i) => <li key={i} className="flex gap-2"><GitBranch size={13} className="mt-0.5 shrink-0 text-slate-400" />{f}</li>)}
       </ul>
@@ -218,34 +249,36 @@ function Graph({ g }: { g: NonNullable<AskResponse["graph"]> }) {
   );
 }
 
+// Plain-language step names; internal details (scores, model names, raw parameters) are not shown to end users.
 const STEP_LABEL: Record<string, string> = {
-  route: "Query classification", entity_resolution: "Student ID resolution", sql_templates: "SQL intent matching",
-  sql_templates_empty: "Template returned no rows", schema_linking: "Schema linking", sql_validation: "SQL validation",
-  sql_execution: "SQL execution", sql_template_fallback: "Template fallback", text_to_sql: "Text-to-SQL",
-  record_guard: "Record guard", structured_retrieval: "Database retrieval", hybrid_retrieval: "Document retrieval (dense + keyword → RRF)",
-  graph_rag: "Knowledge-graph expansion", evidence_grading: "Evidence grading", generation: "Answer generation",
-  verification: "Grounding verification", abstain: "Abstention",
+  route: "Understood the question", entity_resolution: "Checked the student ID exists", sql_templates: "Looked up the records",
+  schema_linking: "Found the relevant database tables", sql_attempt: "AI wrote a database query, checked it for safety and ran it",
+  student_record: "Retrieved the complete student record", text_to_sql: "Database query step", sql_template_fallback: "Used a standard query",
+  record_guard: "Removed records of other students", structured_retrieval: "Collected the database results",
+  hybrid_retrieval: "Searched the university documents", graph_rag: "Looked up related people, courses and documents",
+  evidence_grading: "Checked the evidence is relevant", generation: "Wrote the answer", verification: "Verified figures and citations",
+  abstain: "Declined to answer (not enough evidence)",
+};
+const OUTCOME_TEXT: Record<string, string> = {
+  validation_error: "query rejected by the safety check, AI corrected it", db_error: "database reported an error, AI corrected it",
+  cost_rejected: "query too expensive, AI corrected it", empty_result: "no rows found, AI re-checked the filters",
+  missing_record_keys: "AI added record identifiers", confirmed: "AI confirmed the result", cannot_answer: "the database does not hold this information",
+  llm_error: "AI service unavailable",
 };
 
 function Trace({ trace }: { trace: TraceStep[] }) {
   return (
     <ol className="relative ml-1 space-y-3 border-l border-slate-200 pl-5">
       {trace.map((t, i) => {
-        const { step, ms, ...rest } = t;
-        const details = Object.entries(rest).filter(([k, v]) => v !== null && v !== undefined && v !== "" && !["top", "scores", "signals"].includes(k));
+        const note = t.step === "sql_attempt" ? OUTCOME_TEXT[String(t.outcome)] : undefined;
         return (
           <li key={i} className="relative">
             <span className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full bg-blue-600 ring-4 ring-white" />
             <div className="flex items-center justify-between gap-2 text-[13px] font-medium text-slate-800">
-              {STEP_LABEL[step] ?? step}{typeof ms === "number" && <span className="font-mono text-[11px] font-normal text-slate-400">{ms} ms</span>}
+              {STEP_LABEL[t.step] ?? t.step.replace(/_/g, " ")}
+              {typeof t.ms === "number" && <span className="font-mono text-[11px] font-normal text-slate-400">{t.ms} ms</span>}
             </div>
-            {details.length > 0 && (
-              <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[12px]">
-                {details.map(([k, v]) => (
-                  <Fragment key={k}><dt className="text-slate-400">{k.replace(/_/g, " ")}</dt><dd className="break-words text-slate-600">{short(v)}</dd></Fragment>
-                ))}
-              </dl>
-            )}
+            {note && <div className="mt-0.5 text-[12px] text-slate-500">{note}</div>}
           </li>
         );
       })}
@@ -260,6 +293,5 @@ function useScrollTo(focus?: string) {
   return refs;
 }
 const Empty = ({ text }: { text: string }) => <p className="py-6 text-center text-[13px] text-slate-500">{text}</p>;
-const short = (v: unknown) => { const s = typeof v === "string" ? v : JSON.stringify(v); return s.length > 240 ? s.slice(0, 240) + "…" : s; };
 const fmt = (v: unknown) => v === null ? "—" : typeof v === "number" && !Number.isInteger(v)
   ? v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : String(v);

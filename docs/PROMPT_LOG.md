@@ -42,6 +42,17 @@ pasted document titled "Project Audit, Codebase Walkthrough, RAG Validation & UI
 | `ANSWER_SYSTEM` v3 | Answer-first format (**Answer:** → Key facts → Policy → criteria table with ✅/❌/❔ → **Conclusion**), non-technical wording, "only use records of the person asked about", contradiction handling, overdue judged only from explicit fields, today's date supplied | Readable answers for end users (Phase 4); audit A2 |
 | `SQL_SYSTEM` v2 | Join guidance (current courses = enrolments ⋈ courses; names via first/last name); "tables listed most relevant first"; resolved IDs as hints in the user message | Audit A4/A5 |
 
+| P6 | 2026-11-23 | Upgrade plan | Pasted two documents: (1) a backend upgrade brief: study RAGFlow and the "SQL-and-RAG-agent-using-Langgraph" repo from source, inspect the project, propose dynamic LLM Text-to-SQL (templates must not stay primary), meaningful Graph RAG, hybrid synthesis, security, light/dark theme, tests/docs, milestones B–E with stops; (2) a scope restriction: **the unstructured RAG pipeline is frozen**; only the structured Text-to-SQL pipeline may change; Graph RAG only if narrowly scoped and approved; shared files flagged | Both repos read at source level (RAGFlow `main` is now Go: `useSQL`, `ExeSQL`, `kg_service`; the SQL+RAG agent is notebooks plus one tool that executes unvalidated SQL and has no licence). A Groq baseline showed the template hijack ("higher CGPA than HU2023-0142" → one profile row) and inconsistent metric definitions. Plan delivered: schema context, value linking, glossary/views, JSON plan, validator v2, cost guard, bounded repair; frozen/structured/shared file lists. Waited for approval. |
+| P7 | 2026-11-23 | B | Approval: "i think the edge decisions, make them on the fly based on the complexity. also i dont think the above things would take more than an hour. so i gues we should just begin with it now." | Milestone B implemented (D36–D46). Decisions taken: governed views yes, `household_income` stays queryable with a prompt rule, Graph RAG kept as Milestone C. Results in TESTING.md. |
+
+### Prompts added in Milestone B (`backend/app/structured/text_to_sql.py`, `glossary.py`)
+| Prompt | Purpose | Iteration |
+|---|---|---|
+| `SYSTEM` (Text-to-SQL) | JSON plan `{intent, tables, assumptions, sql}`; resolved values used exactly; glossary definitions; record identifiers + filter columns returned; ties kept for "top" questions; "cannot answer" allowed | v2 (rule 9) after a Groq run computed `eligible = TRUE` in SQL from `min_cgpa` alone: SQL returns facts, never eligibility verdicts. Rule 8 refined so need-based awards (`award_type = 'need'`) select household income. |
+| `HYBRID_CONTEXT` | On the hybrid route: return the facts a policy could test (profile, fee status, load, scholarships held) | Added with rule 9 |
+| Repair feedback | Exact validator / PostgreSQL / cost / empty-result / missing-key message + previous SQL | Bounded to 2 repairs |
+| `GLOSSARY` | One definition per business concept (current term, population, outstanding balance, enrolled, department ownership) | Added after the baseline computed the same average two different ways |
+
 ---
 
 ## P2 — Full text

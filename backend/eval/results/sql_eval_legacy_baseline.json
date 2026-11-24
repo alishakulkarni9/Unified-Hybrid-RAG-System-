@@ -1,0 +1,850 @@
+{
+  "n_questions": 32,
+  "runs": 1,
+  "execution_accuracy": 0.75,
+  "execution_accuracy_per_run": {
+    "1": 0.75
+  },
+  "consistent_across_runs": null,
+  "valid_sql_rate": 1.0,
+  "first_attempt_ok_rate": 0.969,
+  "mean_llm_attempts": 1.03,
+  "repair_outcomes": {
+    "null": 4,
+    "db_error": 1
+  },
+  "median_ms": 2039,
+  "by_category": {
+    "aggregate": "3/4",
+    "aggregate_join": "1/3",
+    "cannot_answer": "0/1",
+    "comparison": "1/2",
+    "comparison_name": "1/1",
+    "empty": "1/2",
+    "filter": "1/1",
+    "filter_join": "2/3",
+    "group_by": "3/3",
+    "having": "1/1",
+    "join_name": "1/1",
+    "metric": "1/1",
+    "multi_condition": "2/2",
+    "name_resolution": "1/1",
+    "ranking": "4/5",
+    "ranking_join": "1/1"
+  },
+  "failures": [
+    {
+      "run": 1,
+      "id": "Q05",
+      "detail": "row count 1 != 4",
+      "sql": "SELECT f.full_name AS faculty_name, COUNT(c.course_code) AS courses_taught FROM uni.courses AS c JOIN uni.faculty AS f ON c.faculty_id = f.faculty_id GROUP BY f.full_name ORDER BY courses_taught DESC LIMIT 1"
+    },
+    {
+      "run": 1,
+      "id": "Q10",
+      "detail": "row count 112 != 95",
+      "sql": "SELECT s.student_id, s.first_name, s.last_name, e.course_code, e.attendance_pct FROM uni.enrolments AS e JOIN uni.students AS s ON e.student_id = s.student_id WHERE e.term = 'Fall-2026' AND e.status = 'enrolled' AND e.attendance_pct < 75 ORDER BY e.attendance_pct ASC LIMIT 200"
+    },
+    {
+      "run": 1,
+      "id": "Q16",
+      "detail": "row count 1 != 16",
+      "sql": "student_profile"
+    },
+    {
+      "run": 1,
+      "id": "Q18",
+      "detail": "expected no rows, got 1",
+      "sql": "student_fee_balance"
+    },
+    {
+      "run": 1,
+      "id": "Q22",
+      "detail": "row count 4 != 1",
+      "sql": "student_current_courses"
+    },
+    {
+      "run": 1,
+      "id": "Q23",
+      "detail": "row count 4 != 1",
+      "sql": "scholarship_recipients"
+    },
+    {
+      "run": 1,
+      "id": "Q30",
+      "detail": "no predicted column matches ['a']",
+      "sql": "course_overview"
+    },
+    {
+      "run": 1,
+      "id": "Q32",
+      "detail": "",
+      "sql": "SELECT f.full_name, CAST(NULL AS DECIMAL) AS salary FROM uni.faculty AS f WHERE f.full_name = 'Prof. Priya Raman' LIMIT 200"
+    }
+  ],
+  "per_item": [
+    {
+      "run": 1,
+      "id": "Q01",
+      "category": "filter",
+      "ok": true,
+      "columns": [
+        "student_id",
+        "first_name",
+        "last_name",
+        "email",
+        "programme_id",
+        "dept_id",
+        "enrolment_year",
+        "year_of_study",
+        "status",
+        "study_mode",
+        "cgpa",
+        "household_income"
+      ],
+      "sql": "SELECT s.student_id, s.first_name, s.last_name, s.email, s.programme_id, s.dept_id, s.enrolment_year, s.year_of_study, s.status, s.study_mode, s.cgpa, s.household_income FROM uni.students AS s WHERE s.status = 'probation' ORDER BY s.last_name, s.first_name LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT \n    s.student_id,\n    s.first_name,\n    s.last_name,\n    s.email,\n    s.programme_id,\n    s.dept_id,\n    s.enrolment_year,\n    s.year_of_study,\n    s.status,\n    s.study_mode,\n    s.cgpa,\n    s.household_income\nFROM uni.students AS s\nWHERE s.status = 'probation'\nORDER BY s.last_name, s.first_name;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 14379,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q02",
+      "category": "group_by",
+      "ok": true,
+      "columns": [
+        "dept_id",
+        "department_name",
+        "student_count"
+      ],
+      "sql": "SELECT d.dept_id, d.name AS department_name, COUNT(s.student_id) AS student_count FROM uni.students AS s JOIN uni.departments AS d ON s.dept_id = d.dept_id GROUP BY d.dept_id, d.name ORDER BY student_count DESC LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT \n    d.dept_id,\n    d.name AS department_name,\n    COUNT(s.student_id) AS student_count\nFROM uni.students AS s\nJOIN uni.departments AS d\n    ON s.dept_id = d.dept_id\nGROUP BY d.dept_id, d.name\nORDER BY student_count DESC;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 2148,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q03",
+      "category": "aggregate",
+      "ok": true,
+      "columns": [
+        "average_cgpa"
+      ],
+      "sql": "SELECT AVG(s.cgpa) AS average_cgpa FROM uni.students AS s WHERE s.study_mode = 'part_time' LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT AVG(s.cgpa) AS average_cgpa\nFROM uni.students AS s\nWHERE s.study_mode = 'part_time';"
+        }
+      ],
+      "db_ms": null,
+      "ms": 1518,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q04",
+      "category": "join_name",
+      "ok": true,
+      "columns": [
+        "course_code",
+        "title",
+        "credits",
+        "dept_id",
+        "level"
+      ],
+      "sql": "SELECT c.course_code, c.title, c.credits, c.dept_id, c.level FROM uni.faculty AS f JOIN uni.courses AS c ON c.faculty_id = f.faculty_id WHERE f.full_name = 'Dr. Aisha Bello' ORDER BY c.course_code LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT\n    c.course_code,\n    c.title,\n    c.credits,\n    c.dept_id,\n    c.level\nFROM uni.faculty AS f\nJOIN uni.courses AS c\n    ON c.faculty_id = f.faculty_id\nWHERE f.full_name = 'Dr. Aisha Bello'\nORDER BY c.course_code;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 2190,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q05",
+      "category": "ranking",
+      "ok": true,
+      "columns": [
+        "faculty_name",
+        "courses_taught"
+      ],
+      "sql": "SELECT f.full_name AS faculty_name, COUNT(c.course_code) AS courses_taught FROM uni.courses AS c JOIN uni.faculty AS f ON c.faculty_id = f.faculty_id GROUP BY f.full_name ORDER BY courses_taught DESC LIMIT 1",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT \n    f.full_name AS faculty_name,\n    COUNT(c.course_code) AS courses_taught\nFROM uni.courses AS c\nJOIN uni.faculty AS f\n    ON c.faculty_id = f.faculty_id\nGROUP BY f.full_name\nORDER BY courses_taught DESC\nLIMIT 1;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 1761,
+      "correct": false,
+      "detail": "row count 1 != 4"
+    },
+    {
+      "run": 1,
+      "id": "Q06",
+      "category": "ranking",
+      "ok": true,
+      "columns": [
+        "course_code",
+        "title",
+        "enrolled_students"
+      ],
+      "sql": "SELECT e.course_code, c.title, COUNT(*) AS enrolled_students FROM uni.enrolments AS e JOIN uni.courses AS c ON e.course_code = c.course_code WHERE e.term = 'Fall-2026' AND e.status = 'enrolled' GROUP BY e.course_code, c.title ORDER BY enrolled_students DESC LIMIT 1",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT\n    e.course_code,\n    c.title,\n    COUNT(*) AS enrolled_students\nFROM uni.enrolments AS e\nJOIN uni.courses AS c\n    ON e.course_code = c.course_code\nWHERE e.term = 'Fall-2026'\n  AND e.status = 'enrolled'\nGROUP BY e.course_code, c.title\nORDER BY enrolled_students DESC\nLIMIT 1;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 2099,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q07",
+      "category": "comparison_name",
+      "ok": true,
+      "columns": [
+        "student_id",
+        "first_name",
+        "last_name",
+        "cgpa"
+      ],
+      "sql": "SELECT s.student_id, s.first_name, s.last_name, s.cgpa FROM uni.students AS s WHERE s.cgpa < (SELECT cgpa FROM uni.students WHERE first_name = 'Chloe' AND last_name = 'Martin') ORDER BY s.cgpa ASC LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT \n    s.student_id,\n    s.first_name,\n    s.last_name,\n    s.cgpa\nFROM uni.students AS s\nWHERE s.cgpa < (\n    SELECT cgpa\n    FROM uni.students\n    WHERE first_name = 'Chloe' \n      AND last_name = 'Martin'\n)\nORDER BY s.cgpa ASC;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 1808,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q08",
+      "category": "metric",
+      "ok": true,
+      "columns": [
+        "overdue_student_count"
+      ],
+      "sql": "SELECT COUNT(*) AS overdue_student_count FROM (SELECT fl.student_id, SUM(fl.amount) AS outstanding_balance, MAX(fl.due_date) FILTER(WHERE fl.amount > 0) AS latest_due_date FROM uni.fee_ledger AS fl WHERE fl.term = 'Fall-2026' GROUP BY fl.student_id HAVING SUM(fl.amount) > 0 AND MAX(fl.due_date) FILTER(WHERE fl.amount > 0) < CURRENT_DATE) AS overdue_students LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT COUNT(*) AS overdue_student_count\nFROM (\n    SELECT fl.student_id,\n           SUM(fl.amount) AS outstanding_balance,\n           MAX(fl.due_date) FILTER (WHERE fl.amount > 0) AS latest_due_date\n    FROM uni.fee_ledger AS fl\n    WHERE fl.term = 'Fall-2026'\n    GROUP BY fl.student_id\n    HAVING SUM(fl.amount) > 0\n       AND MAX(fl.due_date) FILTER (WHERE fl.amount > 0) < CURRENT_DATE\n) AS overdue_students;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 2029,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q09",
+      "category": "aggregate_join",
+      "ok": true,
+      "columns": [
+        "total_outstanding_balance"
+      ],
+      "sql": "SELECT SUM(fl.amount) AS total_outstanding_balance FROM uni.fee_ledger AS fl JOIN uni.students AS s ON fl.student_id = s.student_id WHERE s.dept_id = 'EDU' LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT\n    SUM(fl.amount) AS total_outstanding_balance\nFROM\n    uni.fee_ledger AS fl\nJOIN\n    uni.students AS s\n    ON fl.student_id = s.student_id\nWHERE\n    s.dept_id = 'EDU';"
+        }
+      ],
+      "db_ms": null,
+      "ms": 2074,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q10",
+      "category": "filter_join",
+      "ok": true,
+      "columns": [
+        "student_id",
+        "first_name",
+        "last_name",
+        "course_code",
+        "attendance_pct"
+      ],
+      "sql": "SELECT s.student_id, s.first_name, s.last_name, e.course_code, e.attendance_pct FROM uni.enrolments AS e JOIN uni.students AS s ON e.student_id = s.student_id WHERE e.term = 'Fall-2026' AND e.status = 'enrolled' AND e.attendance_pct < 75 ORDER BY e.attendance_pct ASC LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT\n    s.student_id,\n    s.first_name,\n    s.last_name,\n    e.course_code,\n    e.attendance_pct\nFROM uni.enrolments AS e\nJOIN uni.students   AS s\n    ON e.student_id = s.student_id\nWHERE e.term = 'Fall-2026'\n  AND e.status = 'enrolled'\n  AND e.attendance_pct < 75\nORDER BY e.attendance_pct ASC;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 2262,
+      "correct": false,
+      "detail": "row count 112 != 95"
+    },
+    {
+      "run": 1,
+      "id": "Q11",
+      "category": "aggregate",
+      "ok": true,
+      "columns": [
+        "average_attendance_pct"
+      ],
+      "sql": "SELECT ROUND(CAST(AVG(e.attendance_pct) AS DECIMAL), 2) AS average_attendance_pct FROM uni.enrolments AS e JOIN uni.courses AS c ON e.course_code = c.course_code WHERE c.title = 'Database Systems' AND e.term = 'Fall-2026' AND e.status = 'enrolled' LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT \n    ROUND(AVG(e.attendance_pct), 2) AS average_attendance_pct\nFROM \n    uni.enrolments AS e\nJOIN \n    uni.courses AS c\n    ON e.course_code = c.course_code\nWHERE \n    c.title = 'Database Systems'\n    AND e.term = 'Fall-2026'\n    AND e.status = 'enrolled';"
+        }
+      ],
+      "db_ms": null,
+      "ms": 3421,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q12",
+      "category": "having",
+      "ok": true,
+      "columns": [
+        "student_id",
+        "first_name",
+        "last_name",
+        "enrolled_course_count"
+      ],
+      "sql": "SELECT s.student_id, s.first_name, s.last_name, COUNT(e.course_code) AS enrolled_course_count FROM uni.enrolments AS e JOIN uni.students AS s ON e.student_id = s.student_id WHERE e.term = 'Fall-2026' AND e.status = 'enrolled' GROUP BY s.student_id, s.first_name, s.last_name HAVING COUNT(e.course_code) > 3 ORDER BY enrolled_course_count DESC, s.last_name, s.first_name LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT\n    s.student_id,\n    s.first_name,\n    s.last_name,\n    COUNT(e.course_code) AS enrolled_course_count\nFROM uni.enrolments AS e\nJOIN uni.students AS s\n    ON e.student_id = s.student_id\nWHERE e.term = 'Fall-2026'\n  AND e.status = 'enrolled'\nGROUP BY s.student_id, s.first_name, s.last_name\nHAVING COUNT(e.course_code) > 3\nORDER BY enrolled_course_count DESC, s.last_name, s.first_name;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 2049,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q13",
+      "category": "ranking",
+      "ok": true,
+      "columns": [
+        "dept_id",
+        "department_name",
+        "average_cgpa"
+      ],
+      "sql": "SELECT d.dept_id, d.name AS department_name, ROUND(CAST(AVG(s.cgpa) AS DECIMAL), 3) AS average_cgpa FROM uni.students AS s JOIN uni.departments AS d ON s.dept_id = d.dept_id WHERE s.status = 'active' /* consider only currently active students */ GROUP BY d.dept_id, d.name ORDER BY average_cgpa DESC LIMIT 1",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT \n    d.dept_id,\n    d.name AS department_name,\n    ROUND(AVG(s.cgpa)::numeric, 3) AS average_cgpa\nFROM uni.students AS s\nJOIN uni.departments AS d\n    ON s.dept_id = d.dept_id\nWHERE s.status = 'active'               -- consider only currently active students\nGROUP BY d.dept_id, d.name\nORDER BY average_cgpa DESC\nLIMIT 1;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 1987,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q14",
+      "category": "comparison",
+      "ok": true,
+      "columns": [
+        "department_name",
+        "average_cgpa"
+      ],
+      "sql": "SELECT d.name AS department_name, ROUND(CAST(AVG(s.cgpa) AS DECIMAL), 3) AS average_cgpa FROM uni.students AS s JOIN uni.departments AS d ON s.dept_id = d.dept_id WHERE s.dept_id IN ('CSE', 'BUS') GROUP BY d.name ORDER BY d.name LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT \n    d.name AS department_name,\n    ROUND(AVG(s.cgpa)::numeric, 3) AS average_cgpa\nFROM uni.students AS s\nJOIN uni.departments AS d\n    ON s.dept_id = d.dept_id\nWHERE s.dept_id IN ('CSE', 'BUS')\nGROUP BY d.name\nORDER BY d.name;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 2057,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q15",
+      "category": "multi_condition",
+      "ok": true,
+      "columns": [
+        "student_id",
+        "first_name",
+        "last_name",
+        "cgpa",
+        "outstanding_balance"
+      ],
+      "sql": "SELECT s.student_id, s.first_name, s.last_name, s.cgpa, COALESCE(f.outstanding_balance, 0) AS outstanding_balance FROM uni.students AS s LEFT JOIN (SELECT fl.student_id, SUM(fl.amount) AS outstanding_balance FROM uni.fee_ledger AS fl WHERE fl.term = 'Fall-2026' GROUP BY fl.student_id) AS f ON s.student_id = f.student_id WHERE s.cgpa > 3.5 AND COALESCE(f.outstanding_balance, 0) < 500 ORDER BY outstanding_balance ASC LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT\n    s.student_id,\n    s.first_name,\n    s.last_name,\n    s.cgpa,\n    COALESCE(f.outstanding_balance, 0) AS outstanding_balance\nFROM uni.students AS s\nLEFT JOIN (\n    SELECT\n        fl.student_id,\n        SUM(fl.amount) AS outstanding_balance\n    FROM uni.fee_ledger AS fl\n    WHERE fl.term = 'Fall-2026'\n    GROUP BY fl.student_id\n) AS f\n    ON s.student_id = f.student_id\nWHERE s.cgpa > 3.5\n  AND COALESCE(f.outstanding_balance, 0) < 500\nORDER BY outstanding_balance ASC;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 2142,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q16",
+      "category": "comparison",
+      "ok": true,
+      "columns": [
+        "student_id",
+        "student_name",
+        "programme",
+        "department",
+        "year_of_study",
+        "status",
+        "study_mode",
+        "cgpa",
+        "household_income",
+        "scholarships_held"
+      ],
+      "sql": "student_profile",
+      "attempts": [
+        {}
+      ],
+      "db_ms": null,
+      "ms": 397,
+      "correct": false,
+      "detail": "row count 1 != 16"
+    },
+    {
+      "run": 1,
+      "id": "Q17",
+      "category": "name_resolution",
+      "ok": true,
+      "columns": [
+        "student_id",
+        "first_name",
+        "last_name",
+        "total_credits_this_term"
+      ],
+      "sql": "SELECT s.student_id, s.first_name, s.last_name, COALESCE(SUM(c.credits), 0) AS total_credits_this_term FROM uni.students AS s JOIN uni.enrolments AS e ON s.student_id = e.student_id AND e.term = 'Fall-2026' AND e.status = 'enrolled' JOIN uni.courses AS c ON e.course_code = c.course_code WHERE s.first_name = 'Aarav' AND s.last_name = 'Sharma' GROUP BY s.student_id, s.first_name, s.last_name ORDER BY total_credits_this_term DESC LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT \n    s.student_id,\n    s.first_name,\n    s.last_name,\n    COALESCE(SUM(c.credits), 0) AS total_credits_this_term\nFROM uni.students AS s\nJOIN uni.enrolments AS e\n    ON s.student_id = e.student_id\n   AND e.term = 'Fall-2026'\n   AND e.status = 'enrolled'\nJOIN uni.courses AS c\n    ON e.course_code = c.course_code\nWHERE s.first_name = 'Aarav' \n  AND s.last_name = 'Sharma'\nGROUP BY s.student_id, s.first_name, s.last_name\nORDER BY total_credits_this_term DESC;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 2163,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q18",
+      "category": "empty",
+      "ok": true,
+      "columns": [
+        "student_id",
+        "student_name",
+        "current_term_tuition",
+        "current_term_balance",
+        "overdue_balance",
+        "days_overdue",
+        "as_of_date",
+        "total_tuition_charged_all_terms",
+        "late_fees",
+        "scholarship_credits",
+        "total_paid",
+        "outstanding_balance",
+        "current_term_due_date"
+      ],
+      "sql": "student_fee_balance",
+      "attempts": [
+        {}
+      ],
+      "db_ms": null,
+      "ms": 889,
+      "correct": false,
+      "detail": "expected no rows, got 1"
+    },
+    {
+      "run": 1,
+      "id": "Q19",
+      "category": "filter_join",
+      "ok": true,
+      "columns": [
+        "course_code",
+        "title",
+        "day_of_week",
+        "start_time",
+        "end_time",
+        "room",
+        "session_type"
+      ],
+      "sql": "SELECT t.course_code, c.title, t.day_of_week, t.start_time, t.end_time, t.room, t.session_type FROM uni.timetable AS t JOIN uni.courses AS c ON t.course_code = c.course_code WHERE t.term = 'Fall-2026' AND t.day_of_week = 'Monday' ORDER BY t.start_time LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT\n    t.course_code,\n    c.title,\n    t.day_of_week,\n    t.start_time,\n    t.end_time,\n    t.room,\n    t.session_type\nFROM uni.timetable AS t\nJOIN uni.courses AS c\n    ON t.course_code = c.course_code\nWHERE t.term = 'Fall-2026'\n  AND t.day_of_week = 'Monday'\nORDER BY t.start_time;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 1944,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q20",
+      "category": "group_by",
+      "ok": true,
+      "columns": [
+        "dept_id",
+        "department_name",
+        "postgraduate_programme_count"
+      ],
+      "sql": "SELECT d.dept_id, d.name AS department_name, COUNT(p.programme_id) AS postgraduate_programme_count FROM uni.departments AS d LEFT JOIN uni.programmes AS p ON p.dept_id = d.dept_id AND p.level = 'PG' GROUP BY d.dept_id, d.name ORDER BY postgraduate_programme_count DESC, d.dept_id LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT \n    d.dept_id,\n    d.name AS department_name,\n    COUNT(p.programme_id) AS postgraduate_programme_count\nFROM \n    uni.departments AS d\nLEFT JOIN \n    uni.programmes AS p\n    ON p.dept_id = d.dept_id\n    AND p.level = 'PG'\nGROUP BY \n    d.dept_id,\n    d.name\nORDER BY \n    postgraduate_programme_count DESC,\n    d.dept_id;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 1886,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q21",
+      "category": "ranking",
+      "ok": true,
+      "columns": [
+        "programme_id",
+        "programme_name",
+        "annual_tuition"
+      ],
+      "sql": "SELECT p.programme_id, p.name AS programme_name, p.annual_tuition FROM uni.programmes AS p ORDER BY p.annual_tuition DESC LIMIT 1",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT \n    p.programme_id,\n    p.name AS programme_name,\n    p.annual_tuition\nFROM uni.programmes AS p\nORDER BY p.annual_tuition DESC\nLIMIT 1;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 1691,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q22",
+      "category": "aggregate",
+      "ok": true,
+      "columns": [
+        "course_code",
+        "title",
+        "credits",
+        "instructor",
+        "status",
+        "attendance_pct"
+      ],
+      "sql": "student_current_courses",
+      "attempts": [
+        {}
+      ],
+      "db_ms": null,
+      "ms": 888,
+      "correct": false,
+      "detail": "row count 4 != 1"
+    },
+    {
+      "run": 1,
+      "id": "Q23",
+      "category": "aggregate_join",
+      "ok": true,
+      "columns": [
+        "scholarship",
+        "recipients",
+        "total_annual_value"
+      ],
+      "sql": "scholarship_recipients",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT COUNT(DISTINCT sa.student_id) AS active_merit_excellence_scholarship_holders\nFROM uni.scholarship_awards AS sa\nJOIN uni.scholarships AS s\n  ON sa.scholarship_id = s.scholarship_id\nWHERE sa.status = 'active'\n  AND s.name ILIKE '%Merit Excellence%';"
+        },
+        {
+          "outcome": "db_error",
+          "error": "only '%s', '%b', '%t' are allowed as placeholders, got '%M'"
+        }
+      ],
+      "db_ms": null,
+      "ms": 2613,
+      "correct": false,
+      "detail": "row count 4 != 1"
+    },
+    {
+      "run": 1,
+      "id": "Q24",
+      "category": "filter_join",
+      "ok": true,
+      "columns": [
+        "student_id",
+        "first_name",
+        "last_name",
+        "email",
+        "cgpa"
+      ],
+      "sql": "SELECT s.student_id, s.first_name, s.last_name, s.email, s.cgpa FROM uni.students AS s JOIN uni.programmes AS p ON s.programme_id = p.programme_id WHERE p.name = 'MSc Data Science' AND s.cgpa >= 3.3 ORDER BY s.cgpa DESC LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT\n    s.student_id,\n    s.first_name,\n    s.last_name,\n    s.email,\n    s.cgpa\nFROM uni.students AS s\nJOIN uni.programmes AS p\n    ON s.programme_id = p.programme_id\nWHERE p.name = 'MSc Data Science'\n  AND s.cgpa >= 3.3\nORDER BY s.cgpa DESC;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 1785,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q25",
+      "category": "ranking_join",
+      "ok": true,
+      "columns": [
+        "dept_id",
+        "department_name",
+        "total_enrolments"
+      ],
+      "sql": "SELECT d.dept_id, d.name AS department_name, COUNT(e.enrolment_id) AS total_enrolments FROM uni.enrolments AS e JOIN uni.courses AS c ON e.course_code = c.course_code JOIN uni.departments AS d ON c.dept_id = d.dept_id WHERE e.term = 'Fall-2026' AND e.status = 'enrolled' GROUP BY d.dept_id, d.name ORDER BY total_enrolments DESC LIMIT 1",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT \n    d.dept_id,\n    d.name AS department_name,\n    COUNT(e.enrolment_id) AS total_enrolments\nFROM uni.enrolments AS e\nJOIN uni.courses AS c\n    ON e.course_code = c.course_code\nJOIN uni.departments AS d\n    ON c.dept_id = d.dept_id\nWHERE e.term = 'Fall-2026'\n  AND e.status = 'enrolled'\nGROUP BY d.dept_id, d.name\nORDER BY total_enrolments DESC\nLIMIT 1;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 2722,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q26",
+      "category": "empty",
+      "ok": true,
+      "columns": [
+        "faculty_id",
+        "full_name",
+        "dept_id",
+        "title",
+        "email"
+      ],
+      "sql": "SELECT f.faculty_id, f.full_name, f.dept_id, f.title, f.email FROM uni.faculty AS f LEFT JOIN uni.courses AS c ON f.faculty_id = c.faculty_id WHERE c.faculty_id IS NULL ORDER BY f.full_name LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT \n    f.faculty_id,\n    f.full_name,\n    f.dept_id,\n    f.title,\n    f.email\nFROM \n    uni.faculty AS f\nLEFT JOIN \n    uni.courses AS c\n    ON f.faculty_id = c.faculty_id\nWHERE \n    c.faculty_id IS NULL\nORDER BY \n    f.full_name;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 1854,
+      "correct": true,
+      "detail": "expected no rows, got 0"
+    },
+    {
+      "run": 1,
+      "id": "Q27",
+      "category": "aggregate",
+      "ok": true,
+      "columns": [
+        "total_late_fees_fall_2026"
+      ],
+      "sql": "SELECT SUM(fl.amount) AS total_late_fees_fall_2026 FROM uni.fee_ledger AS fl WHERE fl.term = 'Fall-2026' AND fl.txn_type = 'late_fee' LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT \n    SUM(fl.amount) AS total_late_fees_fall_2026\nFROM \n    uni.fee_ledger AS fl\nWHERE \n    fl.term = 'Fall-2026'\n    AND fl.txn_type = 'late_fee';"
+        }
+      ],
+      "db_ms": null,
+      "ms": 2291,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q28",
+      "category": "group_by",
+      "ok": true,
+      "columns": [
+        "study_mode",
+        "student_count"
+      ],
+      "sql": "SELECT s.study_mode, COUNT(*) AS student_count FROM uni.students AS s GROUP BY s.study_mode ORDER BY s.study_mode LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT \n    s.study_mode,\n    COUNT(*) AS student_count\nFROM \n    uni.students AS s\nGROUP BY \n    s.study_mode\nORDER BY \n    s.study_mode;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 1881,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q29",
+      "category": "multi_condition",
+      "ok": true,
+      "columns": [
+        "student_id",
+        "first_name",
+        "last_name",
+        "email",
+        "outstanding_balance"
+      ],
+      "sql": "SELECT s.student_id, s.first_name, s.last_name, s.email, SUM(fl.amount) AS outstanding_balance FROM uni.students AS s JOIN uni.fee_ledger AS fl ON fl.student_id = s.student_id WHERE s.status = 'probation' GROUP BY s.student_id, s.first_name, s.last_name, s.email HAVING SUM(fl.amount) > 0 ORDER BY outstanding_balance DESC LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT\n    s.student_id,\n    s.first_name,\n    s.last_name,\n    s.email,\n    SUM(fl.amount) AS outstanding_balance\nFROM uni.students AS s\nJOIN uni.fee_ledger AS fl\n    ON fl.student_id = s.student_id\nWHERE s.status = 'probation'\nGROUP BY\n    s.student_id,\n    s.first_name,\n    s.last_name,\n    s.email\nHAVING SUM(fl.amount) > 0\nORDER BY outstanding_balance DESC;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 2623,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q30",
+      "category": "aggregate_join",
+      "ok": true,
+      "columns": [
+        "course_code",
+        "title",
+        "department",
+        "instructor",
+        "credits",
+        "capacity",
+        "enrolled_fall_2026"
+      ],
+      "sql": "course_overview",
+      "attempts": [
+        {}
+      ],
+      "db_ms": null,
+      "ms": 426,
+      "correct": false,
+      "detail": "no predicted column matches ['a']"
+    },
+    {
+      "run": 1,
+      "id": "Q31",
+      "category": "ranking",
+      "ok": true,
+      "columns": [
+        "course_code",
+        "title",
+        "avg_attendance_pct"
+      ],
+      "sql": "SELECT c.course_code, c.title, ROUND(CAST(AVG(e.attendance_pct) AS DECIMAL), 2) AS avg_attendance_pct FROM uni.enrolments AS e JOIN uni.courses AS c ON e.course_code = c.course_code WHERE e.term = 'Fall-2026' AND e.status = 'enrolled' GROUP BY c.course_code, c.title ORDER BY avg_attendance_pct ASC LIMIT 1",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT\n    c.course_code,\n    c.title,\n    ROUND(AVG(e.attendance_pct)::numeric, 2) AS avg_attendance_pct\nFROM uni.enrolments AS e\nJOIN uni.courses AS c\n    ON e.course_code = c.course_code\nWHERE e.term = 'Fall-2026'\n  AND e.status = 'enrolled'\nGROUP BY c.course_code, c.title\nORDER BY avg_attendance_pct ASC\nLIMIT 1;"
+        }
+      ],
+      "db_ms": null,
+      "ms": 2239,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q32",
+      "category": "cannot_answer",
+      "ok": true,
+      "columns": [
+        "full_name",
+        "salary"
+      ],
+      "sql": "SELECT f.full_name, CAST(NULL AS DECIMAL) AS salary FROM uni.faculty AS f WHERE f.full_name = 'Prof. Priya Raman' LIMIT 200",
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "ok",
+          "sql": "SELECT \n    f.full_name,\n    NULL::numeric AS salary\nFROM \n    uni.faculty AS f\nWHERE \n    f.full_name = 'Prof. Priya Raman';"
+        }
+      ],
+      "db_ms": null,
+      "ms": 2003,
+      "correct": false,
+      "detail": ""
+    }
+  ],
+  "llm": "groq:openai/gpt-oss-120b (legacy pipeline)"
+}

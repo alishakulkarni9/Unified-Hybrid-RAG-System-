@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
-import { BookOpen, ChevronRight, Database, FileText, FileUp, Loader2, MessageSquarePlus, PanelLeftClose } from "lucide-react";
+import { ChevronRight, Database, FileText, FileUp, Loader2, MessageSquare, MessageSquarePlus, PanelLeftClose, X } from "lucide-react";
 import { api } from "../api";
-import { EXAMPLE_GROUPS } from "../examples";
+import type { Conversation } from "../history";
 import type { DocInfo } from "../types";
 
 function Section({ title, hint, open, onToggle, children }: {
@@ -22,11 +22,17 @@ function Section({ title, hint, open, onToggle, children }: {
   );
 }
 
-export function Sidebar({ onAsk, onNewChat, onClose, docs, refreshDocs, busy }: {
-  onAsk: (q: string) => void; onNewChat: () => void; onClose: () => void;
-  docs: DocInfo[]; refreshDocs: () => void; busy: boolean;
+function when(ts: number): string {
+  const d = new Date(ts), now = new Date();
+  return d.toDateString() === now.toDateString()
+    ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : d.toLocaleDateString([], { day: "numeric", month: "short" });
+}
+
+export function Sidebar({ onNewChat, onClose, docs, refreshDocs, history, activeId, onOpen, onDelete, busy }: {
+  onNewChat: () => void; onClose: () => void; docs: DocInfo[]; refreshDocs: () => void;
+  history: Conversation[]; activeId: number; onOpen: (c: Conversation) => void; onDelete: (id: number) => void; busy: boolean;
 }) {
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ records: true });
   const [kbOpen, setKbOpen] = useState(false);
   const [upload, setUpload] = useState<{ state: "idle" | "busy" | "ok" | "error"; msg?: string }>({ state: "idle" });
   const fileRef = useRef<HTMLInputElement>(null);
@@ -61,18 +67,26 @@ export function Sidebar({ onAsk, onNewChat, onClose, docs, refreshDocs, busy }: 
       </div>
 
       <div className="scroll-thin flex-1 overflow-y-auto px-2 pb-3">
-        <div className="px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Example questions</div>
-        {EXAMPLE_GROUPS.map((g) => (
-          <Section key={g.id} title={g.title} hint={g.hint} open={!!openGroups[g.id]}
-            onToggle={() => setOpenGroups((o) => ({ ...o, [g.id]: !o[g.id] }))}>
-            {g.items.map((q) => (
-              <button key={q} disabled={busy} onClick={() => onAsk(q)}
-                className="block w-full rounded-md px-2 py-1.5 text-left text-[12.5px] leading-snug text-slate-600 transition hover:bg-white hover:text-blue-700 disabled:opacity-50">
-                {q}
+        <div className="px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Recent conversations</div>
+        {history.length === 0 && <p className="px-2 py-1.5 text-[12.5px] text-slate-500">Your conversations will appear here.</p>}
+        <ul className="space-y-0.5">
+          {history.map((c) => (
+            <li key={c.id} className="group relative">
+              <button onClick={() => onOpen(c)} disabled={busy} title={c.title}
+                className={`flex w-full items-start gap-2 rounded-md px-2 py-1.5 pr-7 text-left transition disabled:opacity-60 ${c.id === activeId ? "bg-white text-blue-700 shadow-sm" : "text-slate-600 hover:bg-white hover:text-slate-900"}`}>
+                <MessageSquare size={13} className="mt-0.5 shrink-0 text-slate-400" />
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 text-[12.5px] leading-snug">{c.title}</span>
+                  <span className="block text-[11px] text-slate-400">{when(c.createdAt)} · {c.turns.length} question{c.turns.length === 1 ? "" : "s"}</span>
+                </span>
               </button>
-            ))}
-          </Section>
-        ))}
+              <button onClick={() => onDelete(c.id)} title="Delete from history" aria-label="Delete conversation from history"
+                className="absolute right-1 top-1.5 hidden rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 group-hover:block">
+                <X size={13} />
+              </button>
+            </li>
+          ))}
+        </ul>
 
         <div className="mx-2 my-3 border-t border-slate-200" />
         <Section title="Knowledge base" hint={`${files.length} documents · ${cards.length} database catalogues`} open={kbOpen} onToggle={() => setKbOpen((o) => !o)}>
@@ -97,9 +111,6 @@ export function Sidebar({ onAsk, onNewChat, onClose, docs, refreshDocs, busy }: 
         </Section>
       </div>
 
-      <div className="flex items-center gap-1.5 border-t border-slate-200 px-4 py-3 text-[11.5px] text-slate-400">
-        <BookOpen size={12} /> Sample data is fictional
-      </div>
     </aside>
   );
 }

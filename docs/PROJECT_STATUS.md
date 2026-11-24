@@ -1,31 +1,39 @@
 # Project Status
 
-_Last updated: 2026-11-23: audit, correctness fixes and UI redesign complete_
+_Last updated: 2026-11-23: Milestone B (dynamic Text-to-SQL) implemented; awaiting user review_
 
 ## Current state
-Working end to end and verified: **91/91 tests**. Offline evaluation: routing 94.6%, structured exact-match 100%, Recall@5 1.0 (hybrid),
-abstention 100%, grounded 100%. **LLM mode (hybrid subset): eligibility verdicts 4/4, calculations/facts 3/3, grounded 7/7.**
-Frontend rebuilt as "University Intelligence Assistant" (strict TS build passes; served and API-verified through the Vite proxy).
+Working end to end. **129/129 tests** (91 previous + 38 new Text-to-SQL tests). The frozen unstructured pipeline is unchanged:
+the offline evaluation is identical before and after Milestone B (routing 94.6%, Recall@5 dense/keyword/hybrid 1.00/0.94/1.00,
+MRR 0.931/0.853/0.926, structured exact-match, abstention and grounding 100%).
 
-## This round
-| Phase | Status |
-|---|---|
-| 1. Codebase walkthrough (`docs/CODEBASE_WALKTHROUGH.md`) | ✅ |
-| 2. Retrieval / Text-to-SQL / hybrid audit | ✅ 9 findings fixed (see TESTING.md, A1–A9) |
-| 3. Evaluation | ✅ +31 tests, verdict metric, `--only` subset, N/A for unmeasured metrics |
-| 4. Frontend redesign | ✅ (visual review in a real browser by the user still pending) |
-| 5. Constraints | ✅ no endpoint removed, API changes additive, `.env` untouched, no git writes |
-| 6. Verification | ✅ backend tests, frontend build, eval, live API checks of structured / unstructured / hybrid |
+## Upgrade plan (P6/P7)
+| Milestone | Scope | Status |
+|---|---|---|
+| B. Dynamic Text-to-SQL | schema context, value linking, glossary + governed views, JSON plan, validator v2, cost guard, bounded repair, templates demoted, inspector shows attempts/assumptions | ✅ implemented, **waiting for user review** (results in TESTING.md) |
+| C. Graph RAG (structured entities only) | edge provenance, name/topic seeding, path retrieval, Graph tab | next, after approval |
+| D. Hybrid orchestration | SQL + documents (+ graph when relevant) | partially done in B (hybrid context, D43); verification pending |
+| E. Frontend + eval + docs | light/dark theme (persisted), remove "Sample data is fictional", inspector review, full regression, README/DEMO docs | ✅ theme + footer + inspector + smoke test (`eval/smoke_test.py`, 8/8 live) + long-list answer fix; README pending |
 
-## Not verified by Claude
-* **Browser console and visual layout.** No browser automation was available in this session. Vite served every module (HTTP 200) and the API
-  returned the expected data, but the user should open http://localhost:5173 and check the console once.
+## Demo-ready state (2026-11-24, 01:00)
+* `.env`: `GROQ_MODEL=openai/gpt-oss-20b` (120b daily quota exhausted) + `GEMINI_API_KEY` (fallback, verified).
+* Smoke test with the LLM: **8/8** (both demo questions correct, grounded, LLM-written SQL).
+* 129/129 tests, frontend build passes.
+* Final Text-to-SQL evaluation (2 runs) not completed: stopped by the Groq daily quota. Completed measurement:
+  run 1 (gpt-oss-120b), legacy pipeline 24/32 vs new 31/32 on strict scoring (the 1 miss returned the correct students,
+  one row per course).
 
-## Blockers / user actions
-1. Git history: if not yet done, follow the rebase steps from the previous handoff before pushing.
-2. `.env`: `LLM_PROVIDER=groq` for LLM mode (the server falls back to offline mode if the key is missing).
+**Frozen (not modified):** `ingestion/*` (incl. `schema_mapping.py`), `retrieval/hybrid.py`, `embeddings.py`, `data_gen/documents.py`,
+the `unstructured` node, document grading heuristics, `GRADE_SYSTEM`/`HYDE_SYSTEM`/`ANSWER_SYSTEM`, document citations.
+**Shared files changed (minimal, additive):** `pipeline/graph.py` (structured node passes `hybrid`; SQL `sql_ok`/evidence/response
+accept a validated LLM query with 0 rows; additive SQL provenance fields), `api/main.py` (warm-up of the new caches),
+`data_gen/generate_all.py` (applies `db/views.sql`).
 
-## Exact next steps
-1. User visual review of the UI. Collect any layout tweaks.
-2. Record the demo video (`docs/DEMO_GUIDE.md`).
-3. Optional improvements (prioritised in the handoff): deterministic name→ID resolution, department filter inference, BM25 via a ranking function, near-duplicate removal.
+## User actions
+1. Review Milestone B (questions to try: see DEMO_GUIDE.md "Text-to-SQL").
+2. New views already applied to Neon. On a fresh database `generate_all` applies them; on an existing one: `python -m data_gen.apply_views`.
+3. Commit (files listed in the handoff).
+
+## Known risks
+* Groq free tier: 8,000 tokens/minute. Back-to-back hybrid questions are throttled; on a provider error the structured path
+  falls back to templates (labelled) and the answer falls back to quoted evidence.

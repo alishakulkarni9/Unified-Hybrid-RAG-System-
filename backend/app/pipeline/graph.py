@@ -72,7 +72,7 @@ def make_nodes(llm: LLM):
         tr.append({"step": "entity_resolution", "student_ids": s["ents"].student_ids, "found": found, "missing": missing})
         if missing:
             return {"sql": [], "missing_students": missing, "trace": tr}
-        ev = retrieve_structured(s["question"], s["ents"], llm, tr)
+        ev = retrieve_structured(s["question"], s["ents"], llm, tr, hybrid=s["route"]["route"] == "hybrid")
         return {"sql": ev, "trace": tr + _t("structured_retrieval", t0, results=[
             {"id": e.id, "source": e.source, "intent": e.intent, "rows": e.row_count} for e in ev])}
 
@@ -138,7 +138,8 @@ def make_nodes(llm: LLM):
             except Exception:
                 method = "heuristic (llm grade failed)"
         relevant = relevant[:5]
-        sql_ok = any(e.row_count > 0 for e in s.get("sql", []))
+        # SQL evidence: rows, or a validated LLM query whose empty result was confirmed ("no student matches")
+        sql_ok = any(e.row_count > 0 or e.source == "llm" for e in s.get("sql", []))
         doc_ok = bool(relevant)
         attempt = s.get("attempt", 0)
         strategy = s.get("strategy", "initial")
@@ -222,7 +223,7 @@ def normalise_answer(text: str) -> str:
 def evidence_block(s: State) -> str:
     parts = []
     for e in s.get("sql", []):
-        if e.row_count:
+        if e.row_count or e.source == "llm":
             sql_one_line = " ".join(e.sql.split())
             parts.append(f"[{e.id}] Database query ({e.intent}). SQL: {sql_one_line}\nResult:\n{e.text}")
     for i, h in enumerate(s.get("relevant", []), 1):
@@ -339,9 +340,11 @@ def to_response(s: State, llm: LLM, total_ms: float) -> dict:
     cited = set((s.get("verification") or {}).get("citations", []))
     sources = []
     for e in s.get("sql", []):
-        if e.row_count:
+        if e.row_count or e.source == "llm":   # an executed, validated LLM query with 0 rows is a real answer
             sources.append({"id": e.id, "type": "sql", "intent": e.intent, "origin": e.source, "sql": e.sql,
-                            "columns": e.columns, "rows": e.rows[:50], "row_count": e.row_count, "cited": e.id in cited})
+                            "columns": e.columns, "rows": e.rows[:50], "row_count": e.row_count, "cited": e.id in cited,
+                            "tables": e.tables, "assumptions": e.assumptions, "attempts": e.attempts,
+                            "plan_cost": e.plan_cost, "join_paths": e.join_paths, "linked": e.linked})
     for i, h in enumerate(s.get("relevant", []), 1):
         sources.append({"id": f"D{i}", "type": "entity_card" if h.chunk_type == "entity_card" else "document",
                         "doc_id": h.doc_id, "title": h.title, "page": h.page, "section": h.section,

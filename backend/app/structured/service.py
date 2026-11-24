@@ -1,27 +1,25 @@
-"""Structured retrieval: templates first (exact, LLM-free), schema-linked LLM Text-to-SQL for the
-long tail, every query validated and executed read-only, results serialised with table-to-text."""
+"""Structured retrieval.
+LLM available  -> dynamic Text-to-SQL (text_to_sql.py) is the primary path for every structured question;
+                  fixed templates are only a fail-soft fallback when the LLM fails or cannot produce valid SQL.
+LLM_PROVIDER=mock -> deterministic parameterised templates (offline mode, tests).
+Every query is validated and executed read-only; results are serialised with table-to-text."""
 from __future__ import annotations
 
 import re
 from dataclasses import asdict, dataclass, field
 
-from ..db import query, run_readonly
-from ..embeddings import embed_query
+from ..db import run_readonly
 from ..llm.provider import LLM
 from ..routing.entities import Entities
 from .templates import match_templates
-from .validator import validate_sql
-
-FK_CLOSURE = {
-    "enrolments": ["students", "courses"], "fee_ledger": ["students"], "scholarship_awards": ["students", "scholarships"],
-    "timetable": ["courses"], "courses": ["faculty", "departments"], "students": ["programmes", "departments"],
-}
+from .text_to_sql import TextToSqlResult, text_to_sql
+from .validator import outer_student_filter
 
 
 @dataclass
 class SqlEvidence:
     id: str
-    source: str               # template | llm
+    source: str               # llm | template | template_fallback
     intent: str
     sql: str
     columns: list[str]
@@ -30,6 +28,11 @@ class SqlEvidence:
     ms: float
     tables: list[str] = field(default_factory=list)
     text: str = ""
+    assumptions: list[str] = field(default_factory=list)
+    attempts: list[dict] = field(default_factory=list)
+    plan_cost: float | None = None
+    join_paths: list[str] = field(default_factory=list)
+    linked: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -53,61 +56,6 @@ def table_to_text(columns: list[str], rows: list[list], max_rows: int = 25) -> s
     return f"{head}\n{body}{more}"
 
 
-def link_schema(question: str, k: int = 3) -> list[tuple[str, str, str]]:
-    """Schema linking: top-k tables by embedding similarity + their FK neighbours."""
-    rows = query("SELECT table_name, description, ddl FROM rag.schema_docs ORDER BY embedding <=> %s LIMIT %s",
-                 [embed_query(question), k])
-    names = [r[0] for r in rows]
-    for t in list(names):
-        names += [n for n in FK_CLOSURE.get(t, []) if n not in names]
-    all_rows = {r[0]: r for r in query("SELECT table_name, description, ddl FROM rag.schema_docs")}
-    return [all_rows[n] for n in names if n in all_rows]
-
-
-SQL_SYSTEM = """You translate questions about the university into ONE PostgreSQL SELECT query.
-Rules: use only the tables given (schema uni); never modify data; the current term is 'Fall-2026';
-outstanding fee balance = SUM(fee_ledger.amount); prefer explicit JOINs and readable column aliases;
-add ORDER BY for rankings; return only the SQL inside a ```sql block.
-Join guidance: a student's current courses = enrolments (term='Fall-2026', status='enrolled') JOIN courses
-(credits, title); grades = enrolments with status='completed'; people can be found by first_name/last_name.
-Tables are listed most relevant first."""
-
-
-def _extract_sql(text: str) -> str:
-    m = re.search(r"```(?:sql)?\s*(.+?)```", text, re.S | re.I)
-    return (m.group(1) if m else text).strip()
-
-
-def llm_text_to_sql(question: str, llm: LLM, trace: list, ents: Entities | None = None) -> tuple[str | None, list[str], str]:
-    # Schema linking ranks tables by relevance. The schema is small (10 tables), so every table is still sent,
-    # most relevant first: an audit case ("credits Aarav Sharma is taking") failed when linking dropped
-    # `enrolments` and the model answered from fee_ledger.
-    linked = link_schema(question)
-    all_rows = query("SELECT table_name, description, ddl FROM rag.schema_docs")
-    linked += [r for r in all_rows if r[0] not in {t for t, _, _ in linked}]
-    schema = "\n".join(f"-- {d}\n{ddl}" for _, d, ddl in linked)
-    hints = ""
-    if ents and (ents.student_ids or ents.course_codes):  # resolved identifiers, so the model filters on the right record
-        hints = "\nResolved identifiers (use exactly): " + ", ".join(
-            [f"student_id = '{x}'" for x in ents.student_ids] + [f"course_code = '{x}'" for x in ents.course_codes])
-    user = f"Schema:\n{schema}\n{hints}\nQuestion: {question}"
-    trace.append({"step": "schema_linking", "tables": [t for t, _, _ in linked]})
-    error = ""
-    for attempt in range(2):  # generate, then one self-repair using the validator error
-        msg = user if not error else f"{user}\n\nYour previous SQL was rejected: {error}\nFix it."
-        try:
-            sql = _extract_sql(llm.complete(SQL_SYSTEM, msg))
-        except Exception as e:
-            trace.append({"step": "text_to_sql", "ok": False, "error": f"LLM error: {type(e).__name__}"})
-            return None, [], "LLM unavailable"
-        v = validate_sql(sql)
-        trace.append({"step": "sql_validation", "attempt": attempt + 1, "ok": v.ok, "error": v.error})
-        if v.ok:
-            return v.sql, v.tables, ""
-        error = v.error
-    return None, [], error
-
-
 def resolve_students(ids: list[str]) -> tuple[list[str], list[str]]:
     """Entity resolution: which of the student IDs mentioned in the question exist."""
     if not ids:
@@ -117,14 +65,73 @@ def resolve_students(ids: list[str]) -> tuple[list[str], list[str]]:
     return found, sorted(set(ids) - set(found))
 
 
-def _run_templates(matches, trace: list, start: int = 1, step: str = "sql_templates") -> list[SqlEvidence]:
+def _run_templates(matches, trace: list, start: int = 1, step: str = "sql_templates",
+                   source: str = "template") -> list[SqlEvidence]:
     out = []
     for i, (tpl, params) in enumerate(matches, start=start):
         res = run_readonly(tpl.sql, params)
-        out.append(SqlEvidence(f"S{i}", "template", tpl.id, _render(tpl.sql, params), res["columns"], res["rows"],
+        out.append(SqlEvidence(f"S{i}", source, tpl.id, _render(tpl.sql, params), res["columns"], res["rows"],
                                res["row_count"], res["ms"], text=table_to_text(res["columns"], res["rows"])))
     trace.append({"step": step, "matched": [t.id for t, _ in matches]})
     return out
+
+
+# Complete record sheet for the students named in a hybrid (record + policy) question. A policy check needs ALL of
+# the record's facts; an LLM choosing columns varies run to run (one run fetched CGPA but not the overdue balance,
+# so the verdict became "cannot verify"). This is record retrieval over the governed views, not an answer.
+RECORD_SQL = """SELECT s.student_id, s.first_name || ' ' || s.last_name AS student_name, p.name AS programme,
+  p.level AS programme_level, d.name AS department, s.year_of_study, s.status, s.study_mode, s.cgpa,{income}
+  f.outstanding_balance, f.overdue_balance, f.days_overdue, f.current_term_due_date, f.as_of_date,
+  f.current_term_tuition, f.current_term_balance, l.current_courses, l.current_credits, l.avg_attendance_pct,
+  COALESCE((SELECT string_agg(sc.name || ' (' || a.status || ')', ', ') FROM uni.scholarship_awards a
+            JOIN uni.scholarships sc ON sc.scholarship_id = a.scholarship_id WHERE a.student_id = s.student_id),
+           'none') AS scholarships_held
+FROM uni.students s JOIN uni.programmes p ON p.programme_id = s.programme_id
+JOIN uni.departments d ON d.dept_id = s.dept_id
+JOIN uni.v_student_fee_status f ON f.student_id = s.student_id
+JOIN uni.v_student_current_load l ON l.student_id = s.student_id
+WHERE s.student_id = ANY(%(ids)s) ORDER BY s.student_id"""
+INCOME_Q = re.compile(r"income|need|grant|access|financial|hardship|bursar", re.I)
+
+
+def _record_sheet(question: str, ents: Entities, trace: list) -> SqlEvidence:
+    sql = RECORD_SQL.format(income=" s.household_income," if INCOME_Q.search(question) or "SCH-ACCESS" in ents.scholarships else "")
+    res = run_readonly(sql, {"ids": ents.student_ids})
+    trace.append({"step": "student_record", "students": ents.student_ids, "rows": res["row_count"]})
+    rendered = sql.replace("%(ids)s", "ARRAY[" + ", ".join(f"'{x}'" for x in ents.student_ids) + "]")
+    return SqlEvidence("S1", "record", "student_record", rendered, res["columns"], res["rows"], res["row_count"],
+                       res["ms"], ["students", "programmes", "departments", "v_student_fee_status",
+                                   "v_student_current_load", "scholarship_awards"],
+                       "Complete student record (all facts a policy may test):\n" + table_to_text(res["columns"], res["rows"]))
+
+
+ENTITY_KEYS = ("student_id", "faculty_id", "course_code", "dept_id", "programme_id", "scholarship_id")
+
+
+def _distinct_counts(columns: list[str], rows: list[list]) -> dict[str, int]:
+    """Distinct entity counts for key columns, reported only when rows repeat entities (row count != distinct)."""
+    out = {}
+    for c in ENTITY_KEYS:
+        if c in columns and rows:
+            n = len({r[columns.index(c)] for r in rows})
+            if n != len(rows):
+                out[c] = n
+    return out
+
+
+def _from_llm(r: TextToSqlResult) -> SqlEvidence:
+    head = f"Query intent: {r.intent}\n" if r.intent else ""
+    if r.assumptions:
+        head += "Assumptions: " + "; ".join(r.assumptions) + "\n"
+    distinct = _distinct_counts(r.columns, r.rows)
+    if distinct:   # computed by code, so counts of people/courses never confuse rows with entities
+        head += "Distinct counts in the result: " + "; ".join(f"{n} distinct {c}" for c, n in distinct.items()) + "\n"
+    if r.row_count > 10:   # long lists made smaller models loop; the full table is shown in the evidence inspector
+        head += (f"Result size: {r.row_count} rows. Use the distinct counts above (not the row count) when stating how "
+                 "many people/courses match. List at most 10; the full table is in the evidence panel.\n")
+    return SqlEvidence("S1", "llm", "text_to_sql", r.sql, r.columns, r.rows, r.row_count, r.ms, r.tables,
+                       head + table_to_text(r.columns, r.rows), r.assumptions, r.attempts, r.plan_cost,
+                       r.join_paths, r.linked)
 
 
 def _guard_records(ev: list[SqlEvidence], ents: Entities, trace: list) -> list[SqlEvidence]:
@@ -133,8 +140,12 @@ def _guard_records(ev: list[SqlEvidence], ents: Entities, trace: list) -> list[S
         return ev
     allowed = set(ents.student_ids)
     for e in ev:
-        # only for queries that select a specific student; comparison queries legitimately return other students
-        targets_student = re.search(r"student_id\s*(=|IN\b|=\s*ANY)", e.sql, re.I)
+        # only for queries that select a specific student in the OUTER query; comparison queries
+        # ('higher CGPA than HU2023-0142') legitimately return other students
+        if e.source == "llm":
+            targets_student = outer_student_filter(e.sql)
+        else:
+            targets_student = re.search(r"student_id\s*(=|IN\b|=\s*ANY)", e.sql, re.I)
         if "student_id" in e.columns and targets_student:
             k = e.columns.index("student_id")
             kept = [r for r in e.rows if r[k] in allowed]
@@ -145,30 +156,28 @@ def _guard_records(ev: list[SqlEvidence], ents: Entities, trace: list) -> list[S
     return ev
 
 
-def retrieve_structured(question: str, ents: Entities, llm: LLM, trace: list) -> list[SqlEvidence]:
-    """1) Templates whose intent keywords match an entity question (student / course): exact, parameterised.
-    2) With an LLM: anything not covered by a matching template (open aggregates, unusual student fields)
-       goes to schema-linked Text-to-SQL, with the resolved IDs as hints.
-    3) Fallbacks: the entity's default template (e.g. student profile) or aggregate templates."""
-    matches =match_templates(question, ents, include_aggregates=not llm.available,
-                              default_entity=not llm.available)
-    out = _run_templates(matches, trace)
-    if out and not any(e.row_count for e in out) and llm.available:
-        trace.append({"step": "sql_templates_empty", "note": "matched template returned no rows; trying LLM SQL"})
-        out = []
-    if not out and llm.available:
-        sql, tables, err = llm_text_to_sql(question, llm, trace, ents)
-        if sql:
-            try:
-                res = run_readonly(sql)
-                out.append(SqlEvidence("S1", "llm", "text_to_sql", sql, res["columns"], res["rows"], res["row_count"],
-                                       res["ms"], tables, table_to_text(res["columns"], res["rows"])))
-            except Exception as e:  # DB-level rejection is reported, never raised to the user
-                trace.append({"step": "sql_execution", "ok": False, "error": str(e).splitlines()[0]})
-    if (not out or not any(e.row_count for e in out)) and llm.available:
-        fallback = match_templates(question, ents)  # default entity template / aggregate templates
-        if fallback:
-            out = _run_templates(fallback, trace, step="sql_template_fallback")
+def retrieve_structured(question: str, ents: Entities, llm: LLM, trace: list, hybrid: bool = False) -> list[SqlEvidence]:
+    """With an LLM: dynamic Text-to-SQL first (schema context + value linking + validation + bounded repair).
+    Templates run only when the LLM call fails or no valid SQL could be produced (fail-soft, labelled
+    'template_fallback'). A model answer of "the schema cannot answer this" is respected (no template guess).
+    Without an LLM (mock/offline): deterministic templates, as before."""
+    if not llm.available:
+        return _guard_records(_run_templates(match_templates(question, ents), trace), ents, trace)
+    record = [_record_sheet(question, ents, trace)] if hybrid and ents.student_ids else []
+    r = text_to_sql(question, ents, llm, trace, hybrid=hybrid)
+    if r.ok:
+        ev = _from_llm(r)
+        ev.id = f"S{len(record) + 1}"
+        return _guard_records(record + [ev], ents, trace)
+    if record:   # the record sheet already covers the record half of a hybrid question
+        trace.append({"step": "text_to_sql", "ok": False, "outcome": "record_sheet_only", "reason": r.reason})
+        return _guard_records(record, ents, trace)
+    if r.unanswerable:
+        trace.append({"step": "text_to_sql", "ok": False, "outcome": "cannot_answer", "reason": r.reason})
+        return []
+    trace.append({"step": "text_to_sql", "ok": False, "outcome": "failed", "reason": r.reason})
+    fallback = match_templates(question, ents)
+    out = _run_templates(fallback, trace, step="sql_template_fallback", source="template_fallback") if fallback else []
     return _guard_records(out, ents, trace)
 
 

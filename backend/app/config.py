@@ -31,6 +31,8 @@ class Settings:
     reader_role: str = "app_reader"
     sql_timeout_ms: int = field(default_factory=lambda: _i("SQL_STATEMENT_TIMEOUT_MS", 3000))
     sql_max_rows: int = field(default_factory=lambda: _i("SQL_MAX_ROWS", 200))
+    sql_max_cost: float = field(default_factory=lambda: _f("SQL_MAX_PLAN_COST", 1_000_000))  # EXPLAIN cost guard
+    sql_max_repairs: int = field(default_factory=lambda: _i("SQL_MAX_REPAIRS", 2))           # bounded self-correction
 
     llm_provider: str = field(default_factory=lambda: (os.getenv("LLM_PROVIDER") or "mock").lower())
     groq_api_key: str = field(default_factory=lambda: os.getenv("GROQ_API_KEY") or os.getenv("LLM_API_KEY", ""))

@@ -31,7 +31,7 @@ const INTENT_LABEL: Record<string, string> = {
   student_timetable: "Timetable", student_grades: "Grades", course_overview: "Course details",
   course_timetable: "Course schedule", course_enrolment_ranking: "Enrolment ranking", dept_student_stats: "Department statistics",
   outstanding_by_dept: "Outstanding fees", low_attendance: "Attendance report", scholarship_recipients: "Scholarship recipients",
-  text_to_sql: "Database query",
+  text_to_sql: "Database query", student_record: "Student record",
 };
 
 /** Human-friendly name of a source, used in answer chips. */

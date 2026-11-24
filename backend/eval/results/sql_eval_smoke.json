@@ -1,0 +1,228 @@
+{
+  "n_questions": 3,
+  "runs": 1,
+  "execution_accuracy": 1.0,
+  "execution_accuracy_per_run": {
+    "1": 1.0
+  },
+  "consistent_across_runs": null,
+  "valid_sql_rate": 0.667,
+  "first_attempt_ok_rate": 0.5,
+  "mean_llm_attempts": 1.33,
+  "repair_outcomes": {
+    "empty_result": 1,
+    "confirmed": 1
+  },
+  "median_ms": 405,
+  "by_category": {
+    "cannot_answer": "1/1",
+    "empty": "1/1",
+    "ranking": "1/1"
+  },
+  "failures": [],
+  "per_item": [
+    {
+      "run": 1,
+      "id": "Q05",
+      "category": "ranking",
+      "ms": 404.8,
+      "ok": true,
+      "sql": "WITH faculty_course_counts AS (SELECT c.faculty_id, COUNT(DISTINCT c.course_code) AS course_cnt FROM uni.courses AS c GROUP BY c.faculty_id), max_cnt AS (SELECT MAX(course_cnt) AS max_course_cnt FROM faculty_course_counts) SELECT f.faculty_id, f.full_name, f.dept_id, f.title, f.email, fc.course_cnt FROM faculty_course_counts AS fc JOIN uni.faculty AS f ON f.faculty_id = fc.faculty_id JOIN max_cnt AS m ON fc.course_cnt = m.max_course_cnt ORDER BY f.faculty_id LIMIT 200",
+      "intent": "Identify faculty member(s) teaching the highest number of distinct courses",
+      "assumptions": [
+        "Count distinct course_code entries per faculty_id in the courses catalogue",
+        "Include ties by returning all faculty with the maximum course count"
+      ],
+      "tables": [
+        "courses",
+        "faculty"
+      ],
+      "columns": [
+        "faculty_id",
+        "full_name",
+        "dept_id",
+        "title",
+        "email",
+        "course_cnt"
+      ],
+      "row_count": 4,
+      "plan_cost": 42.39,
+      "attempts": [
+        {
+          "attempt": 1,
+          "sql": "WITH faculty_course_counts AS (\n  SELECT c.faculty_id,\n         COUNT(DISTINCT c.course_code) AS course_cnt\n  FROM uni.courses c\n  GROUP BY c.faculty_id\n), max_cnt AS (\n  SELECT MAX(course_cnt) AS max_course_cnt FROM faculty_course_counts\n)\nSELECT f.faculty_id,\n       f.full_name,\n       f.dept_id,\n       f.title,\n       f.email,\n       fc.course_cnt\nFROM faculty_course_counts fc\nJOIN uni.faculty f ON f.faculty_id = fc.faculty_id\nJOIN max_cnt m ON fc.course_cnt = m.max_course_cnt\nORDER BY f.faculty_id;",
+          "rows": 4,
+          "plan_cost": 42.39,
+          "outcome": "ok",
+          "ms": 2014.5
+        }
+      ],
+      "schema_tables": [
+        "courses",
+        "faculty",
+        "timetable",
+        "enrolments",
+        "programmes",
+        "scholarships",
+        "students",
+        "departments",
+        "fee_ledger",
+        "scholarship_awards",
+        "v_student_current_load",
+        "v_student_fee_status"
+      ],
+      "join_paths": [
+        "timetable.course_code = courses.course_code",
+        "courses.faculty_id = faculty.faculty_id",
+        "enrolments.course_code = courses.course_code"
+      ],
+      "linked": {
+        "links": [],
+        "ambiguous": []
+      },
+      "reason": "",
+      "unanswerable": false,
+      "llm_error": false,
+      "correct": true,
+      "detail": "ok"
+    },
+    {
+      "run": 1,
+      "id": "Q18",
+      "category": "empty",
+      "ms": 427.6,
+      "ok": true,
+      "sql": "SELECT sa.student_id, s.first_name, s.last_name, sa.award_id, sa.scholarship_id, sch.name AS scholarship_name, sch.award_type, sa.term, sa.amount, sa.status FROM uni.scholarship_awards AS sa JOIN uni.students AS s ON s.student_id = sa.student_id JOIN uni.scholarships AS sch ON sch.scholarship_id = sa.scholarship_id WHERE sa.student_id = 'HU2025-0088' LIMIT 200",
+      "intent": "list scholarships awarded to student HU2025-0088",
+      "assumptions": [
+        "Only active scholarship awards are considered unless otherwise specified; the query returns all award records for the given student regardless of term."
+      ],
+      "tables": [
+        "scholarship_awards",
+        "scholarships",
+        "students"
+      ],
+      "columns": [
+        "student_id",
+        "first_name",
+        "last_name",
+        "award_id",
+        "scholarship_id",
+        "scholarship_name",
+        "award_type",
+        "term",
+        "amount",
+        "status"
+      ],
+      "row_count": 0,
+      "plan_cost": 18.44,
+      "attempts": [
+        {
+          "attempt": 1,
+          "sql": "SELECT\n  sa.student_id,\n  s.first_name,\n  s.last_name,\n  sa.award_id,\n  sa.scholarship_id,\n  sch.name AS scholarship_name,\n  sch.award_type,\n  sa.term,\n  sa.amount,\n  sa.status\nFROM uni.scholarship_awards sa\nJOIN uni.students s ON s.student_id = sa.student_id\nJOIN uni.scholarships sch ON sch.scholarship_id = sa.scholarship_id\nWHERE sa.student_id = 'HU2025-0088';",
+          "rows": 0,
+          "plan_cost": 18.44,
+          "outcome": "empty_result",
+          "ms": 1695.3
+        },
+        {
+          "attempt": 2,
+          "sql": "SELECT\n  sa.student_id,\n  s.first_name,\n  s.last_name,\n  sa.award_id,\n  sa.scholarship_id,\n  sch.name AS scholarship_name,\n  sch.award_type,\n  sa.term,\n  sa.amount,\n  sa.status\nFROM uni.scholarship_awards sa\nJOIN uni.students s ON s.student_id = sa.student_id\nJOIN uni.scholarships sch ON sch.scholarship_id = sa.scholarship_id\nWHERE sa.student_id = 'HU2025-0088';",
+          "outcome": "confirmed",
+          "ms": 1035.8
+        }
+      ],
+      "schema_tables": [
+        "students",
+        "scholarships",
+        "scholarship_awards",
+        "fee_ledger",
+        "v_student_fee_status",
+        "v_student_current_load",
+        "programmes",
+        "enrolments",
+        "faculty",
+        "courses",
+        "departments",
+        "timetable"
+      ],
+      "join_paths": [
+        "scholarship_awards.scholarship_id = scholarships.scholarship_id",
+        "scholarship_awards.student_id = students.student_id",
+        "fee_ledger.student_id = students.student_id"
+      ],
+      "linked": {
+        "links": [
+          {
+            "mention": "HU2025-0088",
+            "table": "students",
+            "column": "student_id",
+            "value": "HU2025-0088",
+            "label": "Lena Fischer"
+          }
+        ],
+        "ambiguous": []
+      },
+      "reason": "",
+      "unanswerable": false,
+      "llm_error": false,
+      "correct": true,
+      "detail": "expected no rows, got 0"
+    },
+    {
+      "run": 1,
+      "id": "Q32",
+      "category": "cannot_answer",
+      "ms": 0.0,
+      "ok": false,
+      "sql": "",
+      "intent": "",
+      "assumptions": [],
+      "tables": [],
+      "columns": [],
+      "row_count": 0,
+      "plan_cost": null,
+      "attempts": [],
+      "schema_tables": [
+        "faculty",
+        "programmes",
+        "fee_ledger",
+        "scholarships",
+        "students",
+        "enrolments",
+        "scholarship_awards",
+        "courses",
+        "departments",
+        "timetable",
+        "v_student_current_load",
+        "v_student_fee_status"
+      ],
+      "join_paths": [
+        "faculty.dept_id = departments.dept_id",
+        "programmes.dept_id = departments.dept_id",
+        "fee_ledger.student_id = students.student_id",
+        "students.programme_id = programmes.programme_id",
+        "scholarship_awards.scholarship_id = scholarships.scholarship_id",
+        "scholarship_awards.student_id = students.student_id"
+      ],
+      "linked": {
+        "links": [
+          {
+            "mention": "Prof. Priya Raman",
+            "table": "faculty",
+            "column": "faculty_id",
+            "value": "F-CSE-01",
+            "label": "Prof. Priya Raman"
+          }
+        ],
+        "ambiguous": []
+      },
+      "reason": "The schema does not contain any column or table that stores faculty salary information.",
+      "unanswerable": true,
+      "llm_error": false,
+      "correct": true,
+      "detail": "The schema does not contain any column or table that stores faculty salary information."
+    }
+  ],
+  "llm": "groq:openai/gpt-oss-120b"
+}

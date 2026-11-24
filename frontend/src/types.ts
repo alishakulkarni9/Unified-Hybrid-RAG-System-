@@ -1,8 +1,15 @@
 export type Route = "structured" | "unstructured" | "hybrid" | "out_of_scope";
 
+export interface SqlAttempt {
+  attempt: number; outcome: string; sql?: string; error?: string; rows?: number; plan_cost?: number; ms?: number;
+}
+export interface SqlLink { mention: string; table: string; column: string; value: string; label: string }
 export interface SqlSource {
-  id: string; type: "sql"; intent: string; origin: "template" | "llm"; sql: string;
+  id: string; type: "sql"; intent: string; origin: "template" | "template_fallback" | "llm" | "record"; sql: string;
   columns: string[]; rows: (string | number | null)[][]; row_count: number; cited: boolean;
+  // dynamic Text-to-SQL provenance (absent for template evidence)
+  tables?: string[]; assumptions?: string[]; attempts?: SqlAttempt[]; plan_cost?: number | null;
+  join_paths?: string[]; linked?: { links: SqlLink[]; ambiguous: string[] };
 }
 export interface DocSource {
   id: string; type: "document" | "entity_card"; doc_id: string; title: string; page: number;

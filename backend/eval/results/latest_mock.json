@@ -2,7 +2,7 @@
   "n": 37,
   "routing": {
     "accuracy": 0.946,
-    "median_ms": 16.9,
+    "median_ms": 18.4,
     "confusion": {
       "structured": {
         "structured": 10
@@ -52,7 +52,7 @@
     "abstention_accuracy": 1.0,
     "grounded_rate": 1.0,
     "eligibility_verdict_accuracy": null,
-    "median_latency_ms": 977.4,
+    "median_latency_ms": 850.2,
     "per_question": [
       {
         "id": "S01",
@@ -60,7 +60,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 2124.1,
+        "ms": 1544.2,
         "exact": true
       },
       {
@@ -69,7 +69,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 1339.0,
+        "ms": 1473.0,
         "exact": true
       },
       {
@@ -78,7 +78,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 917.7,
+        "ms": 794.6,
         "exact": true
       },
       {
@@ -87,7 +87,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 1523.8
+        "ms": 1191.8
       },
       {
         "id": "S05",
@@ -95,7 +95,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 827.9
+        "ms": 850.2
       },
       {
         "id": "S06",
@@ -103,7 +103,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 977.8
+        "ms": 806.4
       },
       {
         "id": "S07",
@@ -111,7 +111,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 887.8,
+        "ms": 751.2,
         "exact": true
       },
       {
@@ -120,7 +120,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 849.4
+        "ms": 754.3
       },
       {
         "id": "S09",
@@ -128,7 +128,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 1316.4,
+        "ms": 701.4,
         "exact": true
       },
       {
@@ -137,7 +137,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 1363.6
+        "ms": 1094.1
       },
       {
         "id": "U01",
@@ -145,7 +145,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 2124.1,
+        "ms": 1818.7,
         "contains_expected": true
       },
       {
@@ -154,7 +154,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 844.4,
+        "ms": 882.1,
         "contains_expected": true
       },
       {
@@ -163,7 +163,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 891.5,
+        "ms": 902.5,
         "contains_expected": true
       },
       {
@@ -172,7 +172,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 1070.8,
+        "ms": 1233.6,
         "contains_expected": true
       },
       {
@@ -181,7 +181,7 @@
         "abstained": false,
         "retries": 1,
         "grounded": true,
-        "ms": 977.4,
+        "ms": 959.5,
         "contains_expected": true
       },
       {
@@ -190,7 +190,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 867.8,
+        "ms": 762.6,
         "contains_expected": true
       },
       {
@@ -199,7 +199,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 940.9,
+        "ms": 962.4,
         "contains_expected": true
       },
       {
@@ -208,7 +208,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 1032.9,
+        "ms": 479.4,
         "contains_expected": true
       },
       {
@@ -217,7 +217,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 932.6,
+        "ms": 619.4,
         "contains_expected": true
       },
       {
@@ -226,7 +226,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 905.1,
+        "ms": 933.3,
         "contains_expected": true
       },
       {
@@ -235,7 +235,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 903.9,
+        "ms": 812.3,
         "contains_expected": true
       },
       {
@@ -244,7 +244,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 1081.3,
+        "ms": 798.5,
         "contains_expected": true
       },
       {
@@ -253,7 +253,7 @@
         "abstained": false,
         "retries": 1,
         "grounded": true,
-        "ms": 904.2,
+        "ms": 679.4,
         "contains_expected": true
       },
       {
@@ -262,7 +262,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 894.5,
+        "ms": 878.9,
         "contains_expected": true
       },
       {
@@ -271,7 +271,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 1125.1,
+        "ms": 830.4,
         "contains_expected": true
       },
       {
@@ -280,7 +280,7 @@
         "abstained": false,
         "retries": 1,
         "grounded": true,
-        "ms": 1257.9,
+        "ms": 806.6,
         "contains_expected": true
       },
       {
@@ -289,7 +289,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 3135.5
+        "ms": 2490.7
       },
       {
         "id": "H02",
@@ -297,7 +297,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 2420.8
+        "ms": 2152.6
       },
       {
         "id": "H03",
@@ -305,7 +305,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 2177.8
+        "ms": 2067.1
       },
       {
         "id": "H04",
@@ -313,7 +313,7 @@
         "abstained": false,
         "retries": 1,
         "grounded": true,
-        "ms": 4250.0
+        "ms": 3190.2
       },
       {
         "id": "H05",
@@ -321,7 +321,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 3376.2
+        "ms": 2426.1
       },
       {
         "id": "H06",
@@ -329,7 +329,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 2623.8,
+        "ms": 1916.5,
         "contains_expected": true
       },
       {
@@ -338,7 +338,7 @@
         "abstained": false,
         "retries": 0,
         "grounded": true,
-        "ms": 953.0,
+        "ms": 822.0,
         "contains_expected": true
       },
       {
@@ -347,7 +347,7 @@
         "abstained": true,
         "retries": 0,
         "grounded": true,
-        "ms": 366.8
+        "ms": 398.2
       },
       {
         "id": "O02",
@@ -355,7 +355,7 @@
         "abstained": true,
         "retries": 0,
         "grounded": true,
-        "ms": 44.3
+        "ms": 49.6
       },
       {
         "id": "O03",
@@ -363,7 +363,7 @@
         "abstained": true,
         "retries": 0,
         "grounded": true,
-        "ms": 2.2
+        "ms": 1.8
       },
       {
         "id": "O04",
@@ -371,7 +371,7 @@
         "abstained": true,
         "retries": 0,
         "grounded": true,
-        "ms": 46.0
+        "ms": 68.4
       }
     ]
   }

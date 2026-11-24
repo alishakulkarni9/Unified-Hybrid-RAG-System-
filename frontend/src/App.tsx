@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, GraduationCap, Loader2, PanelLeftOpen, RotateCcw } from "lucide-react";
+import { ArrowUp, GraduationCap, Loader2, Moon, PanelLeftOpen, RotateCcw, Sun } from "lucide-react";
+import { applyTheme, initialTheme, type Theme } from "./theme";
+import { type Conversation, deleteConversation, loadHistory, upsertConversation } from "./history";
 import { api } from "./api";
 import { AnswerCard } from "./components/AnswerCard";
 import { Sidebar } from "./components/Sidebar";
@@ -19,6 +21,16 @@ export default function App() {
   const [forceOffline, setForceOffline] = useState(false);
   const [sidebar, setSidebar] = useState(() => window.innerWidth >= 1024);
   const [progress, setProgress] = useState(0);
+  const [theme, setTheme] = useState<Theme>(initialTheme);
+  useEffect(() => applyTheme(theme), [theme]);
+  const [history, setHistory] = useState<Conversation[]>(loadHistory);
+  const [convId, setConvId] = useState(() => Date.now());          // id of the live conversation
+  const [viewing, setViewing] = useState<Conversation | null>(null); // a past conversation (read-only)
+  // save the live conversation whenever a turn finishes
+  useEffect(() => {
+    if (turns.length && !turns.some((t) => t.pending)) setHistory((h) => upsertConversation(h, convId, turns));
+  }, [turns, convId]);
+  function newConversation() { setTurns([]); setViewing(null); setConvId(Date.now()); }
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const busy = turns.some((t) => t.pending);
@@ -47,6 +59,7 @@ export default function App() {
   async function ask(q: string) {
     const question = q.trim();
     if (!question || busy) return;
+    if (viewing) { newConversation(); }   // asking from a past conversation starts a new one
     const id = Date.now();
     setInput("");
     if (window.innerWidth < 1024) setSidebar(false);
@@ -59,7 +72,8 @@ export default function App() {
     }
   }
 
-  const empty = turns.length === 0;
+  const shown = viewing ? viewing.turns : turns;
+  const empty = shown.length === 0;
 
   return (
     <div className="flex h-full">
@@ -67,8 +81,10 @@ export default function App() {
         <>
           <div className="fixed inset-0 z-30 bg-slate-900/20 lg:hidden" onClick={() => setSidebar(false)} />
           <div className="fixed inset-y-0 left-0 z-40 lg:static">
-            <Sidebar onAsk={ask} onNewChat={() => setTurns([])} onClose={() => setSidebar(false)}
-              docs={docs} refreshDocs={refreshDocs} busy={busy} />
+            <Sidebar onNewChat={newConversation} onClose={() => setSidebar(false)} docs={docs} refreshDocs={refreshDocs}
+              history={history} activeId={viewing?.id ?? convId} busy={busy}
+              onOpen={(c) => { if (c.id === convId) setViewing(null); else setViewing(c); if (window.innerWidth < 1024) setSidebar(false); }}
+              onDelete={(id) => { setHistory((h) => deleteConversation(h, id)); if (viewing?.id === id) setViewing(null); }} />
           </div>
         </>
       )}
@@ -86,8 +102,13 @@ export default function App() {
             <h1 className="truncate text-[15px] font-semibold text-slate-900">University Intelligence Assistant</h1>
             <p className="hidden truncate text-[12px] text-slate-500 sm:block">Your assistant for university records, academic policies and institutional information.</p>
           </div>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
             <StatusBar health={health} error={healthError} forceOffline={forceOffline} onToggleOffline={() => setForceOffline((o) => !o)} />
+            <button onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} aria-label="Toggle colour theme"
+              className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800">
+              {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
           </div>
         </header>
 
@@ -97,7 +118,14 @@ export default function App() {
               <Welcome onAsk={ask} />
             ) : (
               <div className="space-y-8">
-                {turns.map((t) => (
+                {viewing && (
+                  <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-[13px] text-slate-600">
+                    <span className="flex-1">Past conversation from {new Date(viewing.createdAt).toLocaleString()} (read-only).</span>
+                    <button onClick={newConversation}
+                      className="rounded-lg bg-blue-600 px-3 py-1.5 text-[13px] font-medium text-white transition hover:bg-blue-700">Start a new conversation</button>
+                  </div>
+                )}
+                {shown.map((t) => (
                   <section key={t.id} className="space-y-3">
                     <div className="flex justify-end">
                       <p className="max-w-[85%] rounded-2xl rounded-br-md bg-blue-600 px-4 py-2.5 text-[14.5px] leading-relaxed text-white">{t.question}</p>
@@ -107,7 +135,10 @@ export default function App() {
                         <Loader2 size={16} className="animate-spin text-blue-600" /> {PROGRESS[progress]}…
                       </div>
                     )}
-                    {t.error && (
+                    {t.error && viewing && (
+                      <div className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-[14px] text-rose-700">The request failed: {t.error}</div>
+                    )}
+                    {t.error && !viewing && (
                       <div className="flex items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-[14px] text-rose-700">
                         <span className="flex-1">The request failed: {t.error}</span>
                         <button onClick={() => { setTurns((ts) => ts.filter((x) => x.id !== t.id)); ask(t.question); }}
@@ -125,7 +156,7 @@ export default function App() {
           </div>
         </main>
 
-        <div className="border-t border-slate-200 bg-white px-4 py-4 sm:px-6">
+        <div className={`border-t border-slate-200 bg-white px-4 py-4 sm:px-6 ${viewing ? "hidden" : ""}`}>
           <form onSubmit={(e) => { e.preventDefault(); ask(input); }} className="mx-auto max-w-3xl">
             <div className="flex items-end gap-2 rounded-2xl border border-slate-300 bg-white p-2 shadow-sm transition focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-50">
               <textarea ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} rows={1}

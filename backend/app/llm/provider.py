@@ -30,12 +30,12 @@ class LangChainLLM(LLM):
             from langchain_groq import ChatGroq
             kw = {"reasoning_effort": "low"} if "gpt-oss" in settings.groq_model else {}
             chain.append(ChatGroq(model=settings.groq_model, api_key=settings.groq_api_key,
-                                  temperature=0, max_retries=2, timeout=40, **kw))
+                                  temperature=0, max_retries=2, timeout=40, max_tokens=2500, **kw))  # cap runaway output
             names.append(f"groq:{settings.groq_model}")
         if settings.gemini_api_key:
             from langchain_google_genai import ChatGoogleGenerativeAI
             chain.append(ChatGoogleGenerativeAI(model=settings.gemini_model, google_api_key=settings.gemini_api_key,
-                                                temperature=0, max_retries=2, timeout=40))
+                                                temperature=0, max_retries=2, timeout=40, max_output_tokens=2500))
             names.append(f"gemini:{settings.gemini_model}")
         if provider == "gemini":
             chain.reverse(), names.reverse()
