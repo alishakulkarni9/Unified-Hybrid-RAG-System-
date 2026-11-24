@@ -21,20 +21,22 @@ and answers with **verified figures and clickable citations**. When it cannot an
 | Metric | Result |
 |---|---|
 | Routing accuracy (37 labelled questions, 4 routes) | **94.6 %** at a median of 17 ms (no LLM call) |
+| Routing on natural, ID-free student questions (38) | **97.4 %** (was 73.7 % before natural intake) |
+| Text-to-SQL execution accuracy, 32 unseen questions | **31 / 32** dynamic LLM SQL vs 24 / 32 previous template-first pipeline (gpt-oss-120b, 1 run) |
 | Structured exact-match vs ground-truth SQL | **100 %** |
 | Retrieval Recall@5 (dense / keyword / hybrid RRF) | 1.00 / 0.94 / **1.00** |
 | Eligibility verdicts, LLM mode (hybrid subset) | **4 / 4 correct**; calculations 3 / 3; grounded 7 / 7 |
 | Expected fact present in answer evidence | **100 %** |
 | Abstention accuracy (out-of-scope + unsafe) | **100 %** |
 | Answers passing the numeric grounding check | **100 %** |
-| Automated tests (`pytest`) | **91 passed** |
+| Automated tests (`pytest`) | **145 passed** |
 
 ## Features → techniques
 
 | Capability | How it is implemented |
 |---|---|
-| **Semantic router** | bge-small exemplar embeddings plus deterministic signals (student/course IDs, aggregation and policy terms). A joint query needs an entity identifier. A safety guard blocks injection and DML attempts before any retrieval. |
-| **Text-to-SQL** | Parameterised templates for entity intents. Schema-linked LLM SQL (gpt-oss-120b) for open questions, with one self-repair attempt. |
+| **Semantic router** | bge-small exemplar embeddings plus deterministic signals (IDs, aggregation, record and policy terms). Student **names** are resolved to IDs; students who **describe themselves** ("I'm a third-year CS student with a 3.8 GPA") get records + policy; "my balance" without identity asks for the student ID. A safety guard blocks injection and DML attempts before any retrieval. |
+| **Text-to-SQL** | **Dynamic LLM SQL for every structured question**: schema context read from the live catalogue (columns, keys, FK join paths, real values), name → key linking, business glossary + 2 governed views, JSON plan with stated assumptions, validation (AST, allowlist, column existence, LIMIT), EXPLAIN cost guard, ≤ 2 self-repairs. Templates only offline / as fallback. Hybrid questions about a named student always include the complete record. |
 | **SQL safety (4 layers)** | sqlglot AST validator (single SELECT, table allowlist, function denylist, enforced LIMIT) → `SET LOCAL ROLE app_reader` (SELECT-only grants) → `READ ONLY` transaction → `statement_timeout`. |
 | **Hybrid search** | pgvector HNSW cosine search plus Postgres full-text search (`ts_rank_cd`), fused with Reciprocal Rank Fusion. Shared metadata filters (doc type, department). |
 | **Tabular RAG / table-to-text** | PDF tables are extracted cell by cell and turned into one sentence per row, with column headers repeated. SQL results become key-value facts or markdown tables. |
@@ -88,7 +90,10 @@ The **Offline mode** toggle in the UI header (or `LLM_PROVIDER=mock`) runs the w
 
 ```powershell
 cd backend
-..\.venv\Scripts\python -m pytest                          # 91 tests (unit, safety, routing, retrieval, hybrid, end-to-end)
+..\.venv\Scripts\python -m pytest                          # 145 tests (unit, safety, routing, Text-to-SQL, retrieval, hybrid, end-to-end)
+..\.venv\Scripts\python -m eval.smoke_test --llm           # 2-minute pre-demo check (8 checks)
+..\.venv\Scripts\python -m eval.run_routing_natural        # routing on natural ID-free questions (no LLM)
+..\.venv\Scripts\python -m eval.run_sql_eval --provider groq  # Text-to-SQL execution accuracy (uses LLM quota)
 ..\.venv\Scripts\python -m eval.run_eval --provider mock   # metrics -> eval/results/latest_mock.json
 ```
 

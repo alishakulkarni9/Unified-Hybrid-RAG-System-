@@ -25,7 +25,7 @@ Written for a developer or evaluator reading the code for the first time. (Verif
 Three external dependencies:
 * **Neon PostgreSQL** with **pgvector**: the only data store. It holds both the relational records and the vector/keyword index.
 * **Sentence-Transformers `BAAI/bge-small-en-v1.5`**: a local CPU model for embeddings, used by both ingestion and querying.
-* **An LLM through LangChain**: Groq `openai/gpt-oss-120b` (or Gemini). Optional. Without it, every stage uses a deterministic path.
+* **An LLM through LangChain**: Groq `gpt-oss` (model set by `GROQ_MODEL`; currently `openai/gpt-oss-20b` because the 120b free daily quota ran out) with automatic Gemini 2.5 Flash fallback. Optional. Without it, every stage uses a deterministic path.
 
 The same pipeline is exposed three ways: the REST API (used by the UI), the MCP server (`app/mcp_server.py`), and the
 evaluation harness (`eval/run_eval.py`). All three call `pipeline.graph.run()`.
@@ -41,8 +41,8 @@ evaluation harness (`eval/run_eval.py`). All three call `pipeline.graph.run()`.
 | 1 | `frontend/src/App.tsx → ask()` | A turn `{id, question, pending}` is appended. `api.ask()` POSTs `{question, provider?}`. `provider:"mock"` is sent only when the user forces offline mode. | HTTP request |
 | 2 | `app/api/main.py → ask()` | Validates the length (3–600 chars) and the provider name, then calls `run(question, provider)`. It is a sync endpoint, so FastAPI runs it in a thread pool. | – |
 | 3 | `pipeline/graph.py → run()` | `get_llm(provider)` returns a cached LLM object. A compiled LangGraph is cached per LLM. `invoke({"question", "trace": []})`. | `State` dict |
-| 4 | **route** → `routing/entities.py:extract` | Regexes find `HU\d{4}-\d{4}` (student IDs), valid course codes, department aliases, scholarship aliases and faculty surnames. | `Entities(student_ids=["HU2023-0142"], scholarships=["SCH-MERIT"])` |
-| 5 | **route** → `routing/router.py:route` | (a) Safety guard regex: DML / "ignore previous instructions" → out_of_scope. (b) Embed the question and compute the top-3 mean cosine similarity against ~50 labelled exemplars per route. (c) Add signal boosts (ID +0.05; record terms +0.03; policy terms +0.03; record+policy → hybrid +0.06). (d) Rules: structured and unstructured within 0.015 → hybrid. Hybrid without an ID → the better single route. Low similarity and no entity → out_of_scope. | `route=hybrid`, scores, signals, reason |
+| 4 | **route** → `routing/router.py:analyze` → `entities.py:extract` + `value_linking.link_values` | Student **names** in the question are resolved to IDs ("Aarav Sharma" → HU2023-0142; duplicates reported as ambiguous). Regexes find `HU\d{4}-\d{4}` (student IDs), valid course codes, department aliases, scholarship aliases and faculty surnames. | `Entities(student_ids=["HU2023-0142"], scholarships=["SCH-MERIT"])` |
+| 5 | **route** → `routing/router.py:route` | (a) Safety guard regex: DML / "ignore previous instructions" → out_of_scope. (b) Embed the question and compute the top-3 mean cosine similarity against ~50 labelled exemplars per route. (c) Add signal boosts (ID +0.05; record terms +0.03; policy terms +0.03; record+policy → hybrid +0.06). (d) Natural-intake boosts: a student named or self-described + policy terms → hybrid +0.05. (e) Rules: structured and unstructured within 0.015 → hybrid. Hybrid needs an anchor (ID, resolved name or stated personal facts), otherwise the better single route. "My records" without identity → structured with `needs_identity` (asks for the ID). Low similarity and no entity → out_of_scope. | `route=hybrid`, scores, signals, reason |
 | 6 | **structured** → `structured/service.py:resolve_students` | `SELECT student_id FROM students WHERE student_id = ANY(...)`. If an ID doesn't exist, the pipeline jumps to grade → abstain ("No student record exists for …"). | `found=[HU2023-0142]` |
 | 7 | **structured** → `retrieve_structured(hybrid=True)` → `text_to_sql.py:text_to_sql` | (LLM mode) `value_linking.link_values` maps "HU2023-0142" → `students.student_id` and "Merit Excellence Scholarship" → `SCH-MERIT (award_type merit)`. `schema_context.rank_tables` orders tables (linked tables + embedding ranking + the governed views), `join_paths` gives FK join conditions, `describe` renders typed columns with real values. Groq returns JSON `{intent, tables, assumptions, sql}`; because the route is hybrid, `HYBRID_CONTEXT` asks for the **facts a policy could test**, never a verdict. The SQL passes `validate_sql(schema=…)` (AST + column existence), `plan_cost` (EXPLAIN, cap 1M), then `run_readonly`. Empty results / missing keys / errors trigger at most 2 repairs. (Offline mode: `templates.match_templates` → `student_fee_balance` + `student_profile`, parameterised `%(sid)s`.) | `S1`: one row joining `students`, `programmes`, `v_student_fee_status`, `v_student_current_load`, `scholarship_awards` (CGPA 3.62, full_time, year 4, outstanding 1325.00, overdue 1325.00, 69 days) + stated assumptions + attempt log |
 | 8 | `db.run_readonly` | Inside one transaction: `SET TRANSACTION READ ONLY`, `SET LOCAL statement_timeout`, `SET LOCAL ROLE app_reader` (SELECT-only on `uni.*`), `SET LOCAL search_path = uni`, execute, `fetchmany(200)`, always roll back. Decimals become floats and dates become ISO strings. | `{columns, rows, row_count, ms}` |
@@ -100,7 +100,9 @@ Queries get bge's instruction prefix. All vectors are L2-normalised, so cosine =
 
 ### 3.5 Routing (`app/routing/`)
 `entities.py` handles deterministic extraction (see step 4); course codes are validated against the catalogue.
-`router.py` holds `EXEMPLARS` (16 structured, 15 unstructured, 10 hybrid, 8 out-of-scope), the regex signals `AGG / RECORD / POLICY / UNSAFE`, and `SemanticRouter.route()` (step 5). The exemplar matrices are embedded once (cached `get_router()`).
+`router.py` holds `EXEMPLARS` (16 structured, 15 unstructured, 10 hybrid, 8 out-of-scope), the regex signals `AGG / RECORD / POLICY / UNSAFE` plus the natural-intake signals `FIRST_PERSON / STATED_FACT / OWN_RECORD / RULE_Q`, and `SemanticRouter.route()` (step 5). The exemplar matrices are embedded once (cached `get_router()`).
+
+**`analyze(question)` is the intake entry point** used by the pipeline: `extract()` → student **names** resolved to IDs with `structured/value_linking.py` (ambiguous names reported) → `route()`. A joint (hybrid) route needs an *anchor*: a student/course identified by ID **or name**, or a **self-described** student ("I'm a third-year CS student with a 3.8 GPA", "my CGPA is 2.9"). Hypotheticals ("if my CGPA drops…") stay policy questions. "What is *my* balance?" without identity sets `needs_identity`, and the structured node asks for the student ID instead of guessing. `RouteDecision.nearest` = the most similar exemplar per route (shown in the UI as "closest known question type").
 
 ### 3.6 Structured retrieval (`app/structured/`)
 | File | Role |
@@ -161,7 +163,9 @@ MCP Python SDK **v2** `MCPServer` with three read-only tools: `ask_university` (
 ### 3.13 Tests and evaluation
 * `tests/test_sql_safety.py`: 24 unsafe statements rejected, LIMIT handling, CTE/join allowed, every template validates.
 * `tests/test_units.py`: grounding, citation normalisation, table-to-text, entity extraction, template matching.
-* `tests/test_router.py`: held-out routing accuracy ≥ 85%; safety guard.
+* `tests/test_router.py`: held-out routing accuracy ≥ 85%; safety guard; self-described students → hybrid; hypotheticals → policy; name → ID → hybrid; "my balance" → asks for ID; ambiguous name → asks which student; named student gets their record.
+* `tests/test_text_to_sql.py`: dynamic Text-to-SQL with a scripted LLM (repairs, cost guard, bounded attempts, provenance, fallback, record sheet, distinct counts), validator v2, schema context, value linking.
+* `eval/run_sql_eval.py` + `eval/sql_golden.json` (32 unseen questions, execution accuracy) · `eval/run_routing_natural.py` + `eval/routing_natural.json` (38 ID-free questions) · `eval/smoke_test.py` (pre-demo check, `--llm` for live).
 * `tests/test_pipeline_db.py`: DB-level write and schema blocking, exact balance vs ground truth, refund citation, hybrid evidence, abstention, graph multi-hop, full trace.
 * `tests/test_retrieval_hybrid.py`: RRF math and ordering, gold document in the top 3 for dense/keyword/hybrid, metadata filter, no duplicate chunks, **record belongs to the asked student (4 IDs)**, unknown ID abstains, zero balance reported, hybrid evidence has the correct record + policy criteria, graph gating, unsupported abstains, offline answer format, explicit overdue field, every active student has enrolments.
 * `eval/run_eval.py` + `eval/golden_set.json` (37 questions): routing accuracy and confusion; Recall@5/MRR for dense vs keyword vs hybrid; exact-match vs ground-truth SQL; expected facts; abstention; grounding; eligibility verdicts (LLM mode); `--only H` limits LLM usage.
@@ -173,13 +177,16 @@ MCP Python SDK **v2** `MCPServer` with three read-only tools: `ask_university` (
 ```
 main.tsx
  └─ App.tsx                     state: turns[], input, health, docs, forceOffline, sidebar, progress
-     ├─ Sidebar.tsx             collapsible; example groups (accordion) from examples.ts; knowledge base + PDF upload
-     ├─ StatusBar.tsx           3 indicators from /api/health: database · search index · AI mode (toggle offline)
+     ├─ Sidebar.tsx             collapsible; recent conversations (read-only history, history.ts / localStorage); knowledge base + PDF upload
+     ├─ StatusBar.tsx           3 plain indicators from /api/health: database · search index · "AI assistant on" (toggle offline); no model names
+     ├─ theme.ts                light/dark theme (class on <html>, saved in localStorage; palette remapped in index.css)
      ├─ Welcome (in App.tsx)    heading + 3 example groups (shown when there are no turns)
      └─ AnswerCard.tsx          one per answered turn: route label, verification badge, markdown answer,
           │                     citation chips, cited-sources row, "View how this answer was generated"
-          └─ Inspector.tsx      tabs over THIS response: Overview (classification + checks), Database (SQL + rows),
-                                Documents (passages, dense/keyword/RRF, pre-grading candidates), Graph, Trace
+          └─ Inspector.tsx      plain-language tabs over THIS response: Overview (source match bars, what was noticed in the
+                                question, closest known question type, checks), Database (AI-written SQL, resolved values,
+                                assumptions, attempts, rows; complete student record), Documents (passages, matched by
+                                meaning / keywords), Graph, Steps (plain step names + timings)
 ```
 * **API communication:** `api.ts` wraps `fetch` for `/api/health`, `/api/documents`, `/api/ask`, `/api/documents/upload`. Errors surface the backend `detail`. Vite proxies `/api` to `:8000`, so there's no CORS and no hard-coded host.
 * **State:** local React state only. A turn holds its own `response`, and **each AnswerCard owns its inspector**. Earlier versions bound a single side panel to a separately tracked `selected` turn, which could show a previous answer's evidence next to a new question (the HU2024-0057 mismatch reported in the audit).

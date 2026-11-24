@@ -1,39 +1,36 @@
 # Project Status
 
-_Last updated: 2026-11-23: Milestone B (dynamic Text-to-SQL) implemented; awaiting user review_
+_Last updated: 2026-11-24 (morning): prototype demo-ready; presentation and prompts document next_
 
 ## Current state
-Working end to end. **129/129 tests** (91 previous + 38 new Text-to-SQL tests). The frozen unstructured pipeline is unchanged:
-the offline evaluation is identical before and after Milestone B (routing 94.6%, Recall@5 dense/keyword/hybrid 1.00/0.94/1.00,
-MRR 0.931/0.853/0.926, structured exact-match, abstention and grounding 100%).
+Working end to end and verified. **145/145 tests**, frontend build passes, offline smoke test 6/6, live smoke test 8/8
+(`python -m eval.smoke_test --llm`). The frozen document-RAG pipeline is unchanged (offline retrieval metrics identical
+before/after: Recall@5 dense/keyword/hybrid 1.00/0.94/1.00, MRR 0.931/0.853/0.926).
 
-## Upgrade plan (P6/P7)
-| Milestone | Scope | Status |
+| Area | Status | Measured |
 |---|---|---|
-| B. Dynamic Text-to-SQL | schema context, value linking, glossary + governed views, JSON plan, validator v2, cost guard, bounded repair, templates demoted, inspector shows attempts/assumptions | ✅ implemented, **waiting for user review** (results in TESTING.md) |
-| C. Graph RAG (structured entities only) | edge provenance, name/topic seeding, path retrieval, Graph tab | next, after approval |
-| D. Hybrid orchestration | SQL + documents (+ graph when relevant) | partially done in B (hybrid context, D43); verification pending |
-| E. Frontend + eval + docs | light/dark theme (persisted), remove "Sample data is fictional", inspector review, full regression, README/DEMO docs | ✅ theme + footer + inspector + smoke test (`eval/smoke_test.py`, 8/8 live) + long-list answer fix; README pending |
+| Routing (original set, 37) | ✅ | 94.6% |
+| Routing, natural ID-free questions (38) | ✅ natural intake (names, self-described students, "my …" → ask ID) | 73.7% → **97.4%** |
+| Dynamic Text-to-SQL (32 unseen questions) | ✅ primary path with an LLM | template-first 24/32 → **31/32** (gpt-oss-120b, 1 run) |
+| Hybrid synthesis | ✅ complete record sheet + LLM SQL + policy passages | eligibility verdict identical 3/3 runs |
+| Document RAG (frozen) | ✅ | Recall@5 1.00 (hybrid) |
+| Graph RAG | ⚠️ basic 2-hop relationship facts (milestone C not done) | test-covered |
+| MCP server | ✅ 3 tools, verified over stdio with an MCP client | – |
+| UI | ✅ plain-language inspector, chat history, dark mode | visual check by user |
 
-## Demo-ready state (2026-11-24, 01:00)
-* `.env`: `GROQ_MODEL=openai/gpt-oss-20b` (120b daily quota exhausted) + `GEMINI_API_KEY` (fallback, verified).
-* Smoke test with the LLM: **8/8** (both demo questions correct, grounded, LLM-written SQL).
-* 129/129 tests, frontend build passes.
-* Final Text-to-SQL evaluation (2 runs) not completed: stopped by the Groq daily quota. Completed measurement:
-  run 1 (gpt-oss-120b), legacy pipeline 24/32 vs new 31/32 on strict scoring (the 1 miss returned the correct students,
-  one row per course).
+## LLM configuration
+`.env`: `GROQ_MODEL=openai/gpt-oss-20b` (gpt-oss-120b free daily quota of 200k tokens exhausted on 2026-11-23; each model has
+its own quota), `GEMINI_API_KEY` set → automatic fallback to Gemini 2.5 Flash. Groq limit 8k tokens/minute → ~60 s between
+demo questions. Delete `GROQ_MODEL` to return to 120b when its quota refills.
 
-**Frozen (not modified):** `ingestion/*` (incl. `schema_mapping.py`), `retrieval/hybrid.py`, `embeddings.py`, `data_gen/documents.py`,
-the `unstructured` node, document grading heuristics, `GRADE_SYSTEM`/`HYDE_SYSTEM`/`ANSWER_SYSTEM`, document citations.
-**Shared files changed (minimal, additive):** `pipeline/graph.py` (structured node passes `hybrid`; SQL `sql_ok`/evidence/response
-accept a validated LLM query with 0 rows; additive SQL provenance fields), `api/main.py` (warm-up of the new caches),
-`data_gen/generate_all.py` (applies `db/views.sql`).
+## Not done
+* Graph RAG upgrade (edge provenance, path retrieval); conversational follow-ups (memory); true BM25 / reranker;
+  department filter inference; deployment (set aside by the user).
+* Second Text-to-SQL evaluation run (variance) and a full evaluation on gpt-oss-20b (quota).
+* Answers do not always say explicitly when part of a question is not covered by the documents (e.g. a grant deadline);
+  fixing it needs a one-line change to the frozen answer prompt, pending user approval.
 
-## User actions
-1. Review Milestone B (questions to try: see DEMO_GUIDE.md "Text-to-SQL").
-2. New views already applied to Neon. On a fresh database `generate_all` applies them; on an existing one: `python -m data_gen.apply_views`.
-3. Commit (files listed in the handoff).
-
-## Known risks
-* Groq free tier: 8,000 tokens/minute. Back-to-back hybrid questions are throttled; on a provider error the structured path
-  falls back to templates (labelled) and the answer falls back to quoted evidence.
+## Exact next steps
+1. Presentation (≤ 10 slides) and the prompts document.
+2. Record the demo (`docs/DEMO_GUIDE.md`, natural-question demo first). Run the smoke test before recording.
+3. Commit and push.

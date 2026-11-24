@@ -1,13 +1,13 @@
 # Architecture
 
-> Status: **implemented and verified (2026-11-23)**. Stack locked in [DECISIONS.md](DECISIONS.md).
+> Status: **implemented and verified (2026-11-24)**. Stack locked in [DECISIONS.md](DECISIONS.md).
 
 ## 1. System overview
 
 ```
  React + TS (Vite, :5173) ──/api proxy──► FastAPI (:8000) ◄── MCP server (stdio): ask_university,
- chat · route badge · citations ·            │                  search_documents, query_university_data
- evidence (SQL/table/doc scores) · trace     ▼
+ chat · history · citations · dark mode ·    │                  search_documents, query_university_data
+ plain-language evidence inspector           ▼
                                    LangGraph state machine (app/pipeline/graph.py)
  ┌───────┐   structured/hybrid   ┌────────────┐  hybrid   ┌──────────────┐   ┌──────────┐   ┌───────┐
  │ route │──────────────────────►│ structured │──────────►│ unstructured │──►│ graph_ctx│──►│ grade │
@@ -24,7 +24,7 @@
 
 | Stage | Module | What happens |
 |---|---|---|
-| **Route** | `routing/router.py`, `routing/entities.py` | Safety guard (DML / prompt-injection regex) → entity extraction (student IDs, course codes, departments, scholarships, faculty) → top-3-mean cosine similarity to ~50 labelled exemplars + signal boosts. If structured and unstructured scores are within 0.015 → hybrid. Hybrid requires an entity identifier. Low similarity with no entities → out_of_scope. |
+| **Route** | `routing/router.py`, `routing/entities.py` | `analyze()`: safety guard (DML / prompt-injection regex) → entity extraction (student IDs, course codes, departments, scholarships, faculty) → **student names resolved to IDs** → bge-small embedding, top-3-mean cosine similarity to ~50 labelled exemplars + signal boosts (IDs, aggregation, record and policy terms, **self-described student**, **own-records request**). Hybrid needs an anchor: an ID, a resolved name, or facts the student states about themselves. "My balance" without identity → asks for the student ID; ambiguous names → asks which student. Low similarity with no entities → out_of_scope. Measured: 94.6% (original set), 97.4% (natural ID-free set). |
 | **Structured** | `structured/*` | **Dynamic LLM Text-to-SQL for every structured question when an LLM is configured:** value linking (mentions → exact keys) → schema context from the live catalogue (typed columns, PK/FK, real categorical values, FK join paths, two governed views, business glossary) → Groq returns a JSON plan `{intent, tables, assumptions, sql}` → **validator** (AST, allowlist, functions, column existence, LIMIT) → **EXPLAIN cost guard** → read-only execution → checks (empty result, missing record keys) → **≤ 2 repairs** with the exact error. On the hybrid route the SQL returns policy-testable facts, never verdicts. Parameterised templates run offline (mock) and as a labelled fallback when the LLM fails. |
 | **Unstructured** | `retrieval/hybrid.py` | pgvector cosine top-3k ∪ FTS `ts_rank_cd` (OR-query of content words) top-3k → RRF (k=60) → top-k. Shared filters (`doc_type`, `dept`, `doc_ids`). A research-intent query adds a `doc_type=research` filter. |
 | **Graph RAG** | `graph_kg/knowledge_graph.py` | In-memory MultiDiGraph: department / faculty / course / programme / scholarship / document nodes. Seeds = question entities + retrieved research documents. 2-hop expansion yields facts like `Prof. Priya Raman —TEACHES→ DS510 …`. |
