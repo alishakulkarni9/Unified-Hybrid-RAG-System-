@@ -93,6 +93,35 @@ OWN_RECORD = re.compile(r"\bmy\s+(fees?|balance|cgpa|gpa|grades?|marks|results?|
                         r"registered|taking|have)\b")
 RULE_Q = re.compile(r"\b(can|may|must|should)\s+(i|a student|students|you)\b")
 
+# Typo tolerance for the policy signal: "eligive", "qualifed", "refnd" must still count as policy questions.
+# A missed policy signal sent "Is Aarav Sharma eligive for …" to the database only, and the answer judged
+# eligibility on CGPA alone (no policy retrieved). Edit distance ≤ 1 (5–6 letters) or ≤ 2 (7+ letters).
+POLICY_WORDS = ("eligible", "eligibility", "qualify", "qualifies", "qualified", "refund", "refunded", "policy",
+                "policies", "penalty", "penalties", "regulation", "criteria", "requirement", "requirements",
+                "withdraw", "withdrawal", "allowed", "consequences")
+
+
+def _edit_distance(a: str, b: str, limit: int) -> int:
+    if abs(len(a) - len(b)) > limit:
+        return limit + 1
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        if min(cur) > limit:
+            return limit + 1
+        prev = cur
+    return prev[-1]
+
+
+def fuzzy_policy(q: str) -> bool:
+    for tok in re.findall(r"[a-z]{5,}", q):
+        limit = 2 if len(tok) >= 7 else 1
+        if any(_edit_distance(tok, w, limit) <= limit for w in POLICY_WORDS):
+            return True
+    return False
+
 
 @dataclass
 class RouteDecision:
@@ -132,7 +161,7 @@ class SemanticRouter:
         self_described = first_person and bool(STATED_FACT.search(q)) and not has_id
         sig = {"entity_id": has_id, "student_named": named_student, "self_described": self_described,
                "aggregation": bool(AGG.search(q)), "record_terms": bool(RECORD.search(q)),
-               "policy_terms": bool(POLICY.search(q)), "rule_question": bool(RULE_Q.search(q)), "known_entities": ents.any()}
+               "policy_terms": bool(POLICY.search(q)) or fuzzy_policy(q), "rule_question": bool(RULE_Q.search(q)), "known_entities": ents.any()}
         # asking for one's OWN record ("what is my balance?") without identifying oneself; not a rule / hypothetical
         # question about one's record ("what happens if my CGPA drops?", "can I pay my fees in instalments?")
         sig["needs_identity"] = (first_person and bool(OWN_RECORD.search(q)) and not self_described and not has_id

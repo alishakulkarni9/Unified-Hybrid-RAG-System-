@@ -67,6 +67,17 @@ def test_student_named_without_id_is_resolved_and_routed_jointly():
     assert ents.student_ids == ["HU2025-0310"] and d.signals["student_named"] and d.route == "hybrid" and not amb
 
 
+@pytest.mark.parametrize("q", [
+    "Is Aarav Sharma eligive for the Merit Excellence Scholarship?",   # live regression: typo lost the policy signal
+    "Does Kofi Mensah qualfy for the Access Grant?",
+    "How much refnd does Kofi Mensah get if he withdraws in week 2?",
+])
+def test_misspelled_policy_words_still_route_to_both_sources(q):
+    from app.routing.router import analyze
+    _, d, _ = analyze(q)
+    assert d.signals["policy_terms"] and d.route == "hybrid", (q, d.route)
+
+
 @pytest.mark.parametrize("q", ["What is my fee balance?", "Which courses am I enrolled in?", "Show my grades from last term"])
 def test_own_records_without_identity_are_detected(q):
     from app.routing.router import analyze

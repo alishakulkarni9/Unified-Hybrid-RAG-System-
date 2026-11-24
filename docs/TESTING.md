@@ -32,7 +32,13 @@ named instead of IDs, "my …" requests, policy, records, out-of-scope). **Befor
 Live (gpt-oss-20b): self-described Merit question → hybrid, catalogue SQL + policy, criteria table; "Is Aarav Sharma
 eligible…" → name resolved to HU2023-0142 → not eligible (overdue $1,325), 5 s.
 
-## Test suite: 145 passed (2026-11-24, ~62 s)
+**Typo tolerance (live finding, 2026-11-24):** "Is Aarav Sharma *eligive* for …" missed the policy signal, routed to the
+database only, and the answer judged eligibility on CGPA alone (wrongly "eligible"). Policy keywords now match within a small
+edit distance (`router.fuzzy_policy`); misspellings route to records + policy and the verdict is correct (not eligible, overdue).
+Both routing sets unchanged (35/37, 37/38). Residual risk: a question whose policy intent is missed entirely can still be
+answered from records alone.
+
+## Test suite: 148 passed (2026-11-24, ~107 s)
 New since the audit: `test_text_to_sql.py` (41), 13 natural-intake tests in `test_router.py`.
 Latest addition: `test_hybrid_always_has_complete_record_even_if_llm_sql_is_partial` (regression for the live "cannot verify overdue"
 answer). Live check on gpt-oss-20b: the Merit eligibility question answered **not eligible (overdue $1,325)** in 3/3 consecutive runs.
