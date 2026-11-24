@@ -1,16 +1,16 @@
 # Project Status
 
-_Last updated: 2026-11-24 (morning): prototype demo-ready; presentation and prompts document next_
+_Last updated: 2026-11-24 (11:45 IST): prototype demo-ready; presentation and prompt log done; demo video next_
 
 ## Current state
-Working end to end and verified. **145/145 tests**, frontend build passes, offline smoke test 6/6, live smoke test 8/8
+Working end to end and verified. **148/148 tests**, frontend build passes, offline smoke test 6/6, live smoke test 8/8
 (`python -m eval.smoke_test --llm`). The frozen document-RAG pipeline is unchanged (offline retrieval metrics identical
 before/after: Recall@5 dense/keyword/hybrid 1.00/0.94/1.00, MRR 0.931/0.853/0.926).
 
 | Area | Status | Measured |
 |---|---|---|
 | Routing (original set, 37) | ✅ | 94.6% |
-| Routing, natural ID-free questions (38) | ✅ natural intake (names, self-described students, "my …" → ask ID) | 73.7% → **97.4%** |
+| Routing, natural ID-free questions (38) | ✅ natural intake (names, self-described students, "my …" → ask ID, typo-tolerant policy words) | 73.7% → **97.4%** |
 | Dynamic Text-to-SQL (32 unseen questions) | ✅ primary path with an LLM | template-first 24/32 → **31/32** (gpt-oss-120b, 1 run) |
 | Hybrid synthesis | ✅ complete record sheet + LLM SQL + policy passages | eligibility verdict identical 3/3 runs |
 | Document RAG (frozen) | ✅ | Recall@5 1.00 (hybrid) |
@@ -31,6 +31,6 @@ demo questions. Delete `GROQ_MODEL` to return to 120b when its quota refills.
   fixing it needs a one-line change to the frozen answer prompt, pending user approval.
 
 ## Exact next steps
-1. Presentation (≤ 10 slides) and the prompts document.
-2. Record the demo (`docs/DEMO_GUIDE.md`, natural-question demo first). Run the smoke test before recording.
-3. Commit and push.
+1. Add icons and links to the presentation in Canva (`docs/presentation/Unified_Hybrid_RAG_University.pptx`).
+2. Record the demo (`docs/DEMO_GUIDE.md`). Run the smoke test before recording.
+3. Submit the PPT + `docs/PROMPT_LOG.md`; commit and push.
