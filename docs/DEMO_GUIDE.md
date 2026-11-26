@@ -1,8 +1,8 @@
 # Demo Guide (recorded video)
 
 ## Before recording
-1. **`.env`:** `LLM_PROVIDER=groq`, Groq key set, `GROQ_MODEL=openai/gpt-oss-20b` (the 120b model's free daily quota was used up
-   on 2026-11-23; each model has its own quota), `GEMINI_API_KEY` set (automatic fallback).
+1. **`.env`:** `LLM_PROVIDER=groq`, Groq key set, `GROQ_MODEL=openai/gpt-oss-120b` (or omitted), `GEMINI_API_KEY` set.
+   Automatic fallback order: 120b → gpt-oss-20b (own quota) → Gemini 2.5 Flash.
 2. **Terminal 1:** `cd backend; ..\.venv\Scripts\python -m uvicorn app.api.main:app --port 8000`. Wait for `Warm-up complete`.
 3. **Terminal 2:** `cd frontend; npm run dev`. Open http://localhost:5173 (close any older Vite window first).
 4. **Smoke test** (optional, ~15k tokens, from `backend/`): `..\.venv\Scripts\python -m eval.smoke_test --llm` → `8/8 checks passed`.

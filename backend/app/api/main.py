@@ -71,7 +71,7 @@ def health() -> dict:
         "llm_status": {"mode": "llm" if llm.available else "offline_extractive",
                        "provider": llm.name.split(":")[0] if llm.available else "mock",
                        "model": llm.name.split(" → ")[0].split(":", 1)[-1] if llm.available else None,
-                       "fallback": llm.name.split(" → ")[1] if " → " in llm.name else None},
+                       "fallback": " → ".join(llm.name.split(" → ")[1:]) or None},
     }
     t0 = time.perf_counter()
     try:

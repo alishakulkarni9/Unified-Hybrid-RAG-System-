@@ -38,6 +38,8 @@ class Settings:
     groq_api_key: str = field(default_factory=lambda: os.getenv("GROQ_API_KEY") or os.getenv("LLM_API_KEY", ""))
     gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""))
     groq_model: str = field(default_factory=lambda: os.getenv("GROQ_MODEL") or os.getenv("LLM_MODEL") or "openai/gpt-oss-120b")
+    # second Groq model tried when the primary fails or hits its quota (separate per-model quota); "" disables it
+    groq_fallback_model: str = field(default_factory=lambda: os.getenv("GROQ_FALLBACK_MODEL", "openai/gpt-oss-20b").strip())
     gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL") or "gemini-2.5-flash")
 
     embedding_model: str = field(default_factory=lambda: os.getenv("EMBEDDING_MODEL") or "BAAI/bge-small-en-v1.5")

@@ -25,7 +25,7 @@ Written for a developer or evaluator reading the code for the first time. (Verif
 Three external dependencies:
 * **Neon PostgreSQL** with **pgvector**: the only data store. It holds both the relational records and the vector/keyword index.
 * **Sentence-Transformers `BAAI/bge-small-en-v1.5`**: a local CPU model for embeddings, used by both ingestion and querying.
-* **An LLM through LangChain**: Groq `gpt-oss` (model set by `GROQ_MODEL`; currently `openai/gpt-oss-20b` because the 120b free daily quota ran out) with automatic Gemini 2.5 Flash fallback. Optional. Without it, every stage uses a deterministic path.
+* **An LLM through LangChain**: Groq `gpt-oss-120b`, falling back automatically to Groq `gpt-oss-20b` (separate quota) and then Gemini 2.5 Flash. Optional. Without it, every stage uses a deterministic path.
 
 The same pipeline is exposed three ways: the REST API (used by the UI), the MCP server (`app/mcp_server.py`), and the
 evaluation harness (`eval/run_eval.py`). All three call `pipeline.graph.run()`.
@@ -145,8 +145,9 @@ A networkx `MultiDiGraph` built once from SQL plus document metadata: `faculty -
 * `grounding.py`: number extraction strips citations, student IDs, course codes and terms first; derivation search over pairs of evidence numbers.
 
 ### 3.10 LLM abstraction (`app/llm/provider.py`)
-`LLM` (base, `available=False`, the mock) and `LangChainLLM`: `ChatGroq` (gpt-oss with `reasoning_effort=low`) and/or
-`ChatGoogleGenerativeAI`, combined with LangChain `.with_fallbacks()`. `complete(system, user)` returns plain text (handles list content,
+`LLM` (base, `available=False`, the mock) and `LangChainLLM`: `ChatGroq` for `GROQ_MODEL` (default gpt-oss-120b) and
+`GROQ_FALLBACK_MODEL` (default gpt-oss-20b), both with `reasoning_effort=low`, then `ChatGoogleGenerativeAI`, combined in that order
+with LangChain `.with_fallbacks()` (Gemini first when `LLM_PROVIDER=gemini`). `complete(system, user)` returns plain text (handles list content,
 strips `<think>`). `get_llm()` is cached and **never raises**: a misconfigured provider falls back to the mock. Every caller also catches LLM errors
 (grading → heuristic, HyDE → lexical rewrite, SQL → templates, generation → extractive). The mock **does not fake LLM text**: it
 switches each stage to its deterministic algorithm.

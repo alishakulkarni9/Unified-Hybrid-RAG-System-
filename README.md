@@ -46,7 +46,7 @@ and answers with **verified figures and clickable citations**. When it cannot an
 | **Graph RAG** | A networkx graph (faculty→teaches→course, faculty→authored→paper, …) expands seed entities by 2 hops for multi-hop questions. |
 | **Grounded synthesis** | The prompt enforces citations and requires figures to be copied exactly. A post-check verifies every number against the evidence (exact match or a simple derivation such as 4,900 × 75% = 3,675). |
 | **Orchestration** | A LangGraph state machine with conditional edges and a per-stage trace, shown in the UI. |
-| **LLM independence** | LangChain chat models: Groq first, falling back to Gemini, or a deterministic offline mode. |
+| **LLM independence** | LangChain chat models: Groq gpt-oss-120b first, falling back to gpt-oss-20b and then Gemini, or a deterministic offline mode. |
 | **MCP** | MCP Python SDK v2 server with 3 read-only tools: `ask_university`, `search_documents`, `query_university_data`. |
 | **Frontend** | React + TypeScript + Vite + Tailwind. A clean chat UI with readable answers (summary, key facts, policy, eligibility criteria table, conclusion), citation chips, separate database / index / AI status, a collapsible sidebar, and PDF upload. Each answer has an optional inspector (*View how this answer was generated*): classification, checks, SQL + rows, passages with dense/keyword/RRF ranks, graph, full trace. |
 

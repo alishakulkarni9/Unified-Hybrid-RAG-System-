@@ -19,9 +19,9 @@ before/after: Recall@5 dense/keyword/hybrid 1.00/0.94/1.00, MRR 0.931/0.853/0.92
 | UI | ✅ plain-language inspector, chat history, dark mode | visual check by user |
 
 ## LLM configuration
-`.env`: `GROQ_MODEL=openai/gpt-oss-20b` (gpt-oss-120b free daily quota of 200k tokens exhausted on 2026-11-23; each model has
-its own quota), `GEMINI_API_KEY` set → automatic fallback to Gemini 2.5 Flash. Groq limit 8k tokens/minute → ~60 s between
-demo questions. Delete `GROQ_MODEL` to return to 120b when its quota refills.
+Fallback chain (D50, 2026-11-26): Groq `gpt-oss-120b` → Groq `gpt-oss-20b` → Gemini 2.5 Flash. Each Groq model has its own
+free quota (200k tokens/day, 8k tokens/minute → ~60 s between demo questions). `.env` must set
+`GROQ_MODEL=openai/gpt-oss-120b` (or omit it); `GROQ_FALLBACK_MODEL` defaults to 20b.
 
 ## Not done
 * Graph RAG upgrade (edge provenance, path retrieval); conversational follow-ups (memory); true BM25 / reranker;
